@@ -32,4 +32,4 @@ Maintainers merge after review and passing checks using the repository's availab
 
 Keep current guidance in stable documents linked from [docs/README.md](docs/README.md). Absorb lasting decisions before moving raw reviews and reports to [docs/archive/](docs/archive/). Historical test results describe their original revision.
 
-Licensing is currently undecided; see the [README](README.md#license).
+The project uses [MPL-2.0](LICENSE). For vulnerabilities, follow the [security policy](SECURITY.md).

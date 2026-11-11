@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: Complete the GitHub maintenance baseline; resolve licensing and repository-side review settings. The first PR and Pages deployment are complete (reported by the maintainer).
+Current focus: b2 on `feat/intertwined-roots` — fold completed branches on opening/import and add subtree clipboard operations. New development documents use the `b2` prefix; stable references retain their names.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -18,9 +18,10 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Add contribution and issue/PR templates; refine ignore rules
   - [x] Add PR/main CI for tests, types, and both builds
   - [x] Validate locally: 81 tests, TypeScript and both builds; check active documentation links, YAML syntax, and ignore rules
-  - [ ] Choose a project license
+  - [x] Adopt MPL-2.0 (license added and committed by the maintainer)
   - [x] Confirm the first GitHub CI run after push (maintainer confirmed, 2026-10-31)
   - [ ] Consider requiring CI checks through a main-branch ruleset
+  - [x] Add a basic [security policy](SECURITY.md) with conditional reporting instructions
   - [ ] Configure private security reporting before documenting it as available
 - [ ] Connect a task to project work
   - [ ] Attach and open project-relative files using ordinary Markdown links
@@ -29,3 +30,8 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [ ] Compare reading, focusing, renaming, and opening artifacts with direct Markdown editing
   - [ ] Verify current keyboard, pointer, narrow-layout, IME, and recovery behavior in both hosts
   - [ ] Record benefits and friction, then choose the next small improvement
+
+- [ ] b2: initial interaction refinements
+  - [ ] Fold checked branches whose descendants are all finished on opening/import
+  - [ ] Add copy, cut, paste with undo and preserve native text editing
+  - [ ] Validate both hosts and update the implementation reference

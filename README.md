@@ -49,4 +49,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for issues, checks, and pull reque
 
 ## License
 
-A project license has not yet been selected. The maintainer's licensing decision is tracked in [BRANCHES.md](BRANCHES.md).
+Licensed under [MPL-2.0](LICENSE).
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for supported versions and vulnerability reporting.
