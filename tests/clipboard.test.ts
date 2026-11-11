@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { completedBranches } from '../web/outlineOperations';
-import { pasteTree, readClipboardTree } from '../web/clipboard';
+import { pasteTree, readClipboardTree, moveSelection } from '../web/clipboard';
 import { serializeForest, visibleNodes, type TaskNode } from '../web/tree';
 const node = (id: string, done = false, children: TaskNode[] = []): TaskNode => ({ id, title: id, done, children });
 
@@ -33,4 +33,12 @@ it('reads interoperable Markdown and validated JSON and rejects invalid or overs
   expect(() => readClipboardTree('{bad', '- [ ] Valid')).toThrow();
   expect(() => readClipboardTree('', 'plain prose')).toThrow('no checklist tasks');
   expect(() => readClipboardTree('', 'x'.repeat(2 * 1024 * 1024 + 1))).toThrow('2 MB');
+});
+
+it('moves groups in document order with stable IDs and rejects descendant targets', () => {
+  const forest = [node('a', false, [node('child')]), node('b'), node('c')];
+  expect(moveSelection(forest, new Set(['b', 'a']), 'c').forest.map(n => n.id)).toEqual(['c', 'a', 'b']);
+  expect(() => moveSelection(forest, new Set(['a']), 'child')).toThrow('outside');
+  expect(() => moveSelection(forest, new Set(['missing']), 'c')).toThrow();
+  expect(forest[0].children[0].id).toBe('child');
 });

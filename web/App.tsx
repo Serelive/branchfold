@@ -1,4 +1,5 @@
-import { TREE_CLIPBOARD_TYPE, readClipboardTree, pasteTree } from './clipboard';
+import { selectedRoots, selectionRange } from './selection';
+import { TREE_CLIPBOARD_TYPE, CUT_CLIPBOARD_TYPE, readClipboardTree, pasteTree, moveSelection } from './clipboard';
 import ToolCatalogSettings from './ToolCatalogSettings';
 import { CATALOG_KEY, loadCatalog, mergeCatalog, discoverTools, rankedTools } from './toolCatalog';
 import { toolColor, taskTools, toolFields } from './toolAnnotation';
@@ -23,7 +24,7 @@ const flatten = (nodes: Forest) => visibleNodes(nodes, new Set());
 const defaultSelection = (nodes: Forest) => flatten(nodes).find(node => !node.done && !node.children.length)?.id ?? nodes[0]?.id ?? null;
 const arrowMoves: Record<string, OutlineMove> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'outdent', ArrowRight: 'indent' };
 const titleCharacters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-type Snapshot = { forest: Forest; viewRootId: string | null; collapsed: Set<string>; selectedId: string | null };
+type Snapshot = { forest: Forest; viewRootId: string | null; collapsed: Set<string>; selectedId: string | null; selectedIds: Set<string>; selectionAnchor: string | null };
 type Drop = { id: string; position: DropPosition };
 
 type AppProps = {
@@ -52,6 +53,9 @@ function Editor({ document: host }: AppProps) {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const [saveError, setSaveError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => defaultSelection(initial.nodes));
+  const [pendingCut, setPendingCut] = useState<{ token: string; text: string; ids: Set<string> } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(defaultSelection(initial.nodes) ? [defaultSelection(initial.nodes)!] : []));
+  const [selectionAnchor, setSelectionAnchor] = useState<string | null>(() => defaultSelection(initial.nodes));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewRootId, setViewRootId] = useState<string | null>(null);
   const toolAnchor = useRef<HTMLButtonElement | null>(null);
@@ -111,7 +115,7 @@ function Editor({ document: host }: AppProps) {
     return () => cancelAnimationFrame(frame);
   }, [draggedId]);
 
-  function snapshot(): Snapshot { return { forest, viewRootId, collapsed, selectedId }; }
+  function snapshot(): Snapshot { return { forest, viewRootId, collapsed, selectedId, selectedIds, selectionAnchor }; }
   function save(next: Forest) {
     setForest(next);
     if (host) { host.onChange(next); return; }
@@ -120,21 +124,25 @@ function Editor({ document: host }: AppProps) {
   }
   function change(next: Forest, editId: string | null = null) {
     if (next === forest) return;
+    setPendingCut(null);
     if (!editId || editGroup.current !== editId) setPast([...past, snapshot()].slice(-100));
     editGroup.current = editId;
     setFuture([]); save(next); setNotice('');
   }
   function focus(id: string, edit = false) {
     setActionsId(null);
+    setSelectedIds(new Set([id])); setSelectionAnchor(id);
     setSelectedId(id); setEditingId(edit ? id : null); setFocusRequest({ id, edit });
   }
   function restore(direction: 'undo' | 'redo') {
+    if (pendingCut) { setPendingCut(null); setNotice('Cut cancelled.'); return; }
     const source = direction === 'undo' ? past : future;
     const next = source.at(-1); if (!next) return;
     editGroup.current = null;
     if (direction === 'undo') { setPast(past.slice(0, -1)); setFuture([...future, snapshot()]); }
     else { setFuture(future.slice(0, -1)); setPast([...past, snapshot()].slice(-100)); }
     save(next.forest); setViewRootId(next.viewRootId); setCollapsed(next.collapsed);
+    setSelectedIds(next.selectedIds); setSelectionAnchor(next.selectionAnchor);
     setEditingId(null); setSelectedId(next.selectedId); setMovedId(null); setPendingDelete(null);
     setFocusRequest({ id: next.selectedId ?? '', edit: false });
     setNotice(direction === 'undo' ? 'Change undone.' : 'Change redone.');
@@ -203,7 +211,7 @@ function Editor({ document: host }: AppProps) {
     const target = preferPrevious ? previous ?? location.parentId ?? following : following ?? previous ?? location.parentId;
     change(next); setPendingDelete(null); setEditingId(null);
     if (viewRootId && !findNode(next, viewRootId)) setViewRootId(path.at(-2)?.id ?? null);
-    if (target) focus(target); else { setSelectedId(null); setFocusRequest({ id: '', edit: false }); }
+    if (target) focus(target); else { setSelectedId(null); setSelectedIds(new Set()); setSelectionAnchor(null); setFocusRequest({ id: '', edit: false }); }
     setNotice(keepChildren ? 'Cell deleted; children promoted in place. Undo restores it.' : 'Subtree deleted. Undo restores it, including descendants.');
   }
   function requestDelete(id: string) {
@@ -250,21 +258,35 @@ function Editor({ document: host }: AppProps) {
     try {
       if (operation === 'paste') {
         const incoming = readClipboardTree(event.clipboardData.getData(TREE_CLIPBOARD_TYPE), event.clipboardData.getData('text/plain'));
-        const result = pasteTree(forest, incoming, id);
+        const cutToken = event.clipboardData.getData(CUT_CLIPBOARD_TYPE);
+        // Some browsers expose only plain text on paste. Match our exact pending
+        // Markdown snapshot in that case; unrelated clipboard contents stay copies.
+        const moving = pendingCut && (cutToken ? cutToken === pendingCut.token : event.clipboardData.getData('text/plain') === pendingCut.text);
+        const result = moving ? moveSelection(forest, pendingCut.ids, id) : pasteTree(forest, incoming, id);
         change(result.forest);
         setCatalog(current => mergeCatalog(current, discoverTools(incoming)));
-        if (id === viewRootId) setViewRootId(nodeLocation(forest, id!)?.parentId ?? null);
+        if (id === viewRootId || (moving && viewRootId && pendingCut.ids.has(viewRootId))) setViewRootId(nodeLocation(result.forest, result.id)?.parentId ?? null);
+        else if (viewRootId && !nodePath(result.forest, result.id).some(node => node.id === viewRootId)) setViewRootId(null);
         expandPath(result.forest, result.id);
         focus(result.id);
+        setSelectedIds(new Set(result.ids));
         setNotice('Tasks pasted. Undo is available.');
       } else {
-        const node = findNode(forest, id!);
-        if (!node) return;
+        const nodes = selectedRoots(forest, id && !selectedIds.has(id) ? new Set([id]) : selectedIds);
+        if (!nodes.length) return;
         // Write both formats before cutting; clipboard failures leave tasks intact.
-        event.clipboardData.setData('text/plain', exportMarkdown([node]));
-        event.clipboardData.setData(TREE_CLIPBOARD_TYPE, serializeForest([node]));
-        if (operation === 'cut') remove(id!);
-        setNotice(operation === 'cut' ? 'Subtree cut. Paste to insert it; Undo restores it.' : 'Subtree copied.');
+        const text = exportMarkdown(nodes);
+        event.clipboardData.setData('text/plain', text);
+        event.clipboardData.setData(TREE_CLIPBOARD_TYPE, serializeForest(nodes));
+        if (operation === 'cut') {
+          const token = crypto.randomUUID();
+          event.clipboardData.setData(CUT_CLIPBOARD_TYPE, token);
+          setPendingCut({ token, text, ids: new Set(nodes.map(node => node.id)) });
+          setNotice('Subtrees ready to move. Paste at the destination; Escape cancels.');
+        } else {
+          setPendingCut(null);
+          setNotice('Subtree copied.');
+        }
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Clipboard operation failed.');
@@ -272,6 +294,7 @@ function Editor({ document: host }: AppProps) {
   }
   function keyboard(event: KeyboardEvent) {
     if (host && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!composing.current) host.onSave(); return; }
+    if (pendingCut && event.key === 'Escape' && !composing.current) { event.preventDefault(); setPendingCut(null); setNotice('Cut cancelled.'); return; }
     if (actionsId && event.key === 'Escape') { event.preventDefault(); focus(actionsId); return; }
     if (pointer.current?.active) {
       if (event.key === 'Escape') { event.preventDefault(); endDrag(); }
@@ -405,9 +428,21 @@ function Editor({ document: host }: AppProps) {
     endDrag();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
+  function selectMultiple(id: string, range: boolean) {
+    const next = range ? selectionRange(visible, selectionAnchor ?? selectedId, id) : new Set(selectedIds);
+    if (!range) { if (next.has(id)) next.delete(id); else next.add(id); }
+    const primary = next.has(id) ? id : visible.find(node => next.has(node.id))?.id ?? null;
+    setSelectedIds(next); setSelectedId(primary); setEditingId(null); setActionsId(null);
+    if (!selectionAnchor) setSelectionAnchor(id);
+    setFocusRequest({ id: primary ?? '', edit: false });
+  }
+  function rowFocused(id: string) {
+    setSelectedId(id);
+    if (!selectedIds.has(id)) { setSelectedIds(new Set([id])); setSelectionAnchor(id); }
+  }
   function renderNodes(nodes: Forest, level = 1) {
     const pathIndex = nodes.findIndex(node => selectedPath.has(node.id));
-    return <ul className="nodes" role={level === 1 ? 'tree' : 'group'} aria-label={level === 1 ? t("Outline") : undefined}>{nodes.map((node, index) => {
+    return <ul className="nodes" role={level === 1 ? 'tree' : 'group'} aria-label={level === 1 ? t("Outline") : undefined} aria-multiselectable={level === 1 ? true : undefined}>{nodes.map((node, index) => {
       const label = node.title || t("untitled task");
       const closed = collapsed.has(node.id);
       const preview = drop?.id === node.id ? `drop-${drop.position}` : '';
@@ -418,11 +453,19 @@ function Editor({ document: host }: AppProps) {
         <span className="tree-stem" aria-hidden="true" />
         <span className="tree-junction" aria-hidden="true" />
         <div className={`row-shell ${actionsOpen ? 'revealed' : ''}`}>
-        <div role="treeitem" aria-label={label} aria-level={level} aria-selected={selectedId === node.id}
+        <div role="treeitem" aria-label={label} aria-level={level} aria-selected={selectedIds.has(node.id)}
           aria-expanded={node.children.length ? !closed : undefined} data-row-id={node.id}
           tabIndex={selectedId === node.id || (!selectedId && visible[0]?.id === node.id) ? 0 : -1}
-          className={`node ${node.done ? 'done' : ''} ${selectedId === node.id ? 'active' : ''} ${draggedId === node.id ? 'dragging' : ''}`}
-          onFocusCapture={() => setSelectedId(node.id)}
+          className={`node ${node.done ? 'done' : ''} ${selectedIds.has(node.id) ? 'active' : ''} ${draggedId === node.id ? 'dragging' : ''} ${pendingCut && nodePath(forest, node.id).some(ancestor => pendingCut.ids.has(ancestor.id)) ? 'pre-cut' : ''}`}
+          onFocusCapture={() => rowFocused(node.id)}
+          onPointerDownCapture={event => {
+            if (!editingId && (event.ctrlKey || event.metaKey || event.shiftKey)) { event.preventDefault(); event.stopPropagation(); }
+          }}
+          onClickCapture={event => {
+            if (!editingId && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+              event.preventDefault(); event.stopPropagation(); selectMultiple(node.id, event.shiftKey);
+            }
+          }}
           onFocus={event => { if (event.target === event.currentTarget) { setSelectedId(node.id); setEditingId(null); } }}
           onClick={event => { if (event.target === event.currentTarget) focus(node.id); }}
           >
@@ -449,7 +492,7 @@ function Editor({ document: host }: AppProps) {
             onClick={() => setActionsId(actionsOpen ? null : node.id)}>{actionsOpen ? '›' : '‹'}</button>
         </div>
         <div className="action-panel" role="group" aria-label={t('Actions for {title}', { title: label })} aria-hidden={!actionsOpen} inert={!actionsOpen}
-          onFocusCapture={() => setSelectedId(node.id)}>
+          onFocusCapture={() => rowFocused(node.id)}>
           <button aria-label={t('Focus subtree {title}', { title: label })} onClick={() => act(() => zoom(node.id))}>{t("Focus subtree")}</button>
           <button className="danger" aria-label={t("Delete cell")} title={t("Delete only this cell; promote its children in place")} onClick={() => act(() => remove(node.id, false, true))}>{t("Delete cell")}</button>
           <button className="danger" aria-label={t("Delete subtree")} title={t("Delete subtree")} onClick={() => act(() => requestDelete(node.id))}>{t("Delete subtree")}</button>
@@ -471,7 +514,7 @@ function Editor({ document: host }: AppProps) {
     {initial.error ? <section role="alert" className="warning"><h2>{t("Your saved tree could not be opened.")}</h2><p>{t("Editing is paused to protect existing data. Storage may be unavailable, or the saved format may be invalid. No data has been overwritten. Restore browser storage access or recover the original data before reloading.")}</p></section> : <>
       <section className={`workspace ${directoryGuides ? 'directory-guides' : ''} ${leafDrawings ? 'leaf-drawings' : ''} ${ancestorTitles ? 'ancestor-titles' : ''} ${draggedId ? 'is-dragging' : ''}`} aria-label={t("Task tree")} ref={editor}>
         <div className="toolbar"><h2>{t("Your task tree")}</h2><div className="toolbar-buttons">
-          <button disabled={!past.length} onClick={() => restore('undo')}>{t("Undo")}</button><button disabled={!future.length} onClick={() => restore('redo')}>{t("Redo")}</button>
+          <button disabled={!past.length && !pendingCut} onClick={() => restore('undo')}>{t("Undo")}</button><button disabled={!future.length} onClick={() => restore('redo')}>{t("Redo")}</button>
           <input ref={markdownInput} type="file" hidden accept=".md,.markdown,text/markdown,text/plain" aria-label={t("Markdown import")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'md'); event.target.value = ''; }} />
           <input ref={fileInput} type="file" hidden accept=".json,application/json" aria-label={t("JSON backup")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'json'); event.target.value = ''; }} />
           <SettingsPanel>
@@ -497,7 +540,7 @@ function Editor({ document: host }: AppProps) {
           <p>{t('{tasks} tasks in {roots} roots.', { tasks: flatten(pendingImport).length, roots: pendingImport.length })} {importMode === 'append' ? t("The imported roots will follow the existing roots.") : forest.length ? t("Current work will be replaced. Export it first if needed.") : t("The imported tasks will fill your empty outline.")}{' '}{t("Undo is available until you close this page.")}</p>
           {importFormat === 'md' && <p>{t("Only checklist tasks are imported. Headings, notes, and other unstructured content are omitted; the original file stays unchanged.")}</p>}
           <ul>{pendingImport.slice(0, 5).map(node => <li key={node.id}>{node.title || t("Untitled task")}</li>)}</ul>
-          <button onClick={() => { const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport; change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport))); setPendingImport(null); setViewRootId(null); setCollapsed(completedBranches(next)); setMovedId(null); setPendingDelete(null); setEditingId(null); setSelectedId(defaultSelection(next)); setNotice('Backup imported. Undo is available.'); }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
+          <button onClick={() => { const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport; change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport))); setPendingImport(null); setViewRootId(null); setCollapsed(completedBranches(next)); setMovedId(null); setPendingDelete(null); setEditingId(null); setSelectedId(defaultSelection(next)); setSelectedIds(new Set(defaultSelection(next) ? [defaultSelection(next)!] : [])); setSelectionAnchor(defaultSelection(next)); setNotice('Backup imported. Undo is available.'); }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
           <button onClick={() => { importVersion.current++; setPendingImport(null); }}>{t("Cancel import")}</button>
         </section>}
         {deletion && <section className="warning" aria-label={t("Delete confirmation")}><p>{t('Delete “{title}” and its {count} descendants? Undo can recover them during this session.', { title: deletion.title || t('Untitled task'), count: flatten(deletion.children).length })}</p>
@@ -511,7 +554,7 @@ function Editor({ document: host }: AppProps) {
         {draggedId && <p className="drag-status" role="status">{drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
       </section>
       <p role="status" className={saveError ? 'warning' : 'save-status'}>{host ? host.status : saveError ? t("Changes are only in memory: browser storage could not save them. Export JSON before leaving.") : t("Saved in this browser · No account or connection needed")}{notice && ` · ${t(notice)}`}</p>
-      <details className="help"><summary>{t("Keyboard and recovery")}</summary><p>{t("In navigation, Ctrl/Cmd+C copies a subtree, Ctrl/Cmd+X cuts it, and Ctrl/Cmd+V pastes after the selected task (or into an empty tree). Text fields keep normal text clipboard behavior.")}</p><p>{t("Click a title to edit, or a row background to select. The left control expands branches or checks/unchecks leaves on click. Long-press previews completion and commits on release. Moving while held cancels the preview and starts dragging. The right-edge arrow slides the row aside to reveal actions; Escape closes them. Arrows navigate visible tasks. Left collapses or selects a parent; Right expands or selects a child. Escape leaves editing, then steps to the parent view. F2 also edits. In navigation, Backspace directly removes the selected subtree; Undo restores it. Delete requests deletion with confirmation for parents. While editing, Backspace erases one character per tap or three per held repeat. A press starting with text never deletes the cell. Release and press again on an empty title to remove the task; holding then continues deleting upward. Empty parents require confirmation.")}</p><p>{t("Ctrl/Cmd+Z (Shift to redo) applies to outline history in navigation mode. Text fields retain native text undo. Use Tab to navigate controls outside editing; Escape leaves title editing before tabbing away. Buttons and the sliding action tray remain available when shortcuts conflict with your system.")}</p><p>{t("Undo retains 100 changes in this session. Export important work before closing. Checking a task checks all its descendants. Unchecking affects only that task; descendants keep their state.")}</p></details>
+      <details className="help"><summary>{t("Keyboard and recovery")}</summary><p>{t("In navigation, Ctrl/Cmd-click toggles cells; Shift-click selects a visible range. Ctrl/Cmd+C copies the selection; Ctrl/Cmd+X marks it for moving. Paste with Ctrl/Cmd+V after the active task to complete the move. Escape or Undo cancels a pending cut. Text fields keep normal clipboard behavior.")}</p><p>{t("Click a title to edit, or a row background to select. The left control expands branches or checks/unchecks leaves on click. Long-press previews completion and commits on release. Moving while held cancels the preview and starts dragging. The right-edge arrow slides the row aside to reveal actions; Escape closes them. Arrows navigate visible tasks. Left collapses or selects a parent; Right expands or selects a child. Escape leaves editing, then steps to the parent view. F2 also edits. In navigation, Backspace directly removes the selected subtree; Undo restores it. Delete requests deletion with confirmation for parents. While editing, Backspace erases one character per tap or three per held repeat. A press starting with text never deletes the cell. Release and press again on an empty title to remove the task; holding then continues deleting upward. Empty parents require confirmation.")}</p><p>{t("Ctrl/Cmd+Z (Shift to redo) applies to outline history in navigation mode. Text fields retain native text undo. Use Tab to navigate controls outside editing; Escape leaves title editing before tabbing away. Buttons and the sliding action tray remain available when shortcuts conflict with your system.")}</p><p>{t("Undo retains 100 changes in this session. Export important work before closing. Checking a task checks all its descendants. Unchecking affects only that task; descendants keep their state.")}</p></details>
     </>}
     <footer>{t("Plans are provisional. Keep them useful.")}</footer>
   </main>;

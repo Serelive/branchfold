@@ -68,8 +68,12 @@ Directory guides highlight the route from the visible root to the selected handl
 
 Unchecked leaves use a 1.5 px plain ring or an asymmetric leaf outline with stalk and vein in 2 px strokes. Leaf drawings defaults on. The stalk meets the directory connector with a 3 px gap, within the same 18 px icon area as other handles. Checked leaves retain the filled circle/check mark. Expandable unchecked rings use 3 px strokes. View options change session state, not tasks; animation respects reduced motion.
 
-## Subtree clipboard
+## Selection and subtree clipboard
 
-Navigation uses native copy/cut/paste events (Ctrl/Cmd+C/X/V); Ctrl/Cmd+Z remains undo. Copy writes version-1 tree JSON in `application/x-branchfold+json` plus portable checklist Markdown as `text/plain`. Cut writes both before removing the source. Paste validates JSON when available, otherwise imports Markdown, and inserts fresh-ID copies after the selected sibling. Empty outlines accept new roots. Task tools, completion, hierarchy, and order survive; UI collapse state is not clipboard data.
+Navigation supports Ctrl/Cmd-click toggles and Shift-click inclusive visible ranges from a fixed anchor. Selection IDs and the anchor participate in outline history. The active row supplies the paste destination and keyboard navigation; selected rows share the selected-cell style and `aria-selected` state. The tree advertises multiple selection. Plain navigation/editing returns to a single selection.
 
-Text fields, composition, dialogs, and active pointer gestures retain their own behavior. Each cut/paste is a history step; copying has no history effect. Both hosts share this logic; extension writes remain explicit. See [b2 implementation notes](b2_implementation.md) for validation and boundaries.
+Copy normalizes selected nodes to non-overlapping subtree roots in document order. Native clipboard events write version-1 tree JSON plus checklist Markdown. Paste inserts copies after the active task with fresh IDs and selects the inserted roots. Text controls retain native clipboard behavior.
+
+Cut marks subtrees with dashed outlines without persisting or changing history. A matching paste moves the current sources with stable IDs as one history step. A session token identifies the cut where custom MIME data survives; plain-text-only browsers compare the exact pending Markdown snapshot. Self/descendant destinations are rejected, retaining pending state. Escape/Undo cancel before changing history; successful outline Copy, tree edits, imports, and completed paste clear pending state. Pending cuts are not restored by undo or persisted across reloads, and pasting in another host never removes the original sources.
+
+The [selection helpers](../web/selection.ts) normalize roots and ranges; [clipboard operations](../web/clipboard.ts) validate payloads and copy/move groups. Both hosts use the same editor; extension saves remain explicit. Inside drag attachment inserts at child index zero. See [b2 implementation notes](b2_implementation.md) for validation.

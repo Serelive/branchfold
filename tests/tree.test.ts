@@ -90,7 +90,7 @@ it('resolves before/after/inside drops after removal, including ancestor targets
   const tree = sample();
   expect(moveRelative(tree, 'a', 'b', 'after').map(n => n.id)).toEqual(['b', 'a']);
   expect(moveRelative(tree, 'b', 'a', 'before').map(n => n.id)).toEqual(['b', 'a']);
-  expect(moveRelative(tree, 'b', 'a', 'inside')[0].children.map(n => n.id)).toEqual(['child', 'b']);
+  expect(moveRelative(tree, 'b', 'a', 'inside')[0].children.map(n => n.id)).toEqual(['b', 'child']);
   const out = moveRelative(tree, 'child', 'a', 'after');
   expect(out.map(n => n.id)).toEqual(['a', 'child', 'b']);
   expect(out[1].children[0].id).toBe('leaf');

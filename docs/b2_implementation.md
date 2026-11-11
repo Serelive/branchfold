@@ -6,12 +6,14 @@ Branch: `feat/intertwined-roots`. Current behavior is also documented in the [us
 
 [completedBranches](../web/outlineOperations.ts) computes view state on opening and confirmed append/replace imports. A branch folds only when it and every descendant are checked; unfinished descendants remain reachable. Undo of import restores the prior view. Completion, stored task data, and explicit manual expansion behavior are unchanged.
 
-## Clipboard
+## Selection, attachment, and clipboard
 
-[Clipboard operations](../web/clipboard.ts) validate incoming tree JSON or checklist Markdown with a 2 MB limit and insert fresh-ID copies. The [shared editor](../web/App.tsx) handles native clipboard events, writes JSON and Markdown on copy/cut, and integrates cut/paste with outline history, selection, focus, tool discovery, and explicit host saving. Pasting after a focused root reveals its parent view. Text controls retain native clipboard and undo.
+[Selection helpers](../web/selection.ts) implement inclusive visible ranges and document-order, non-overlapping subtree selection. The shared editor keeps active row, selected IDs, and range anchor separate; history restores them. Modifier-clicks are intercepted before title/control actions, and programmatic focus preserves a multi-selection.
 
-Cut removes the source after clipboard writes succeed. Undo can restore it independently of paste; this is not a deferred move operation. The clipboard stores task data, not UI collapse state. Cross-application paste can fall back to Markdown when custom MIME data is unavailable.
+[Clipboard operations](../web/clipboard.ts) validate Markdown/JSON with a 2 MB limit. Copy/paste creates fresh IDs. Cut stores session-only pending roots and clipboard identity, displaying dashed outlines without changing the tree. Matching paste performs a stable-ID group move as one history step. Invalid destinations retain the pending cut. Native clipboard events are scoped to the focused editor, including Firefox's body-targeted events and plain-text-only clipboard delivery.
+
+Escape or Undo cancels pre-cut; successful outline Copy or a tree mutation cancels it too. Selection changes leave it intact. Cross-window/application paste acts as a copy because the other host cannot complete this session's cut. Row actions and drag continue to operate on the active cell, not a group. Inside drops now insert the source as the target's first child; keyboard indentation retains its existing sibling-order behavior.
 
 ## Validation
 
-Validated 91 automated tests, TypeScript checks, and website/extension builds. Firefox passed real Ctrl+C/X/V/Z input, metadata preservation, native text paste, and initial folding. Its body-targeted clipboard events are routed through the focused editor control. The real VS Code webview passed dispatched clipboard-event checks and the existing save, undo, recovery, conflict, theme, and layout integration suite. VS Code physical clipboard shortcut delivery, native Fcitx5, and macOS/Windows shortcuts were not manually tested.
+Validated 98 automated tests, TypeScript checks, and both builds. Real Firefox checks passed native Ctrl/Cmd-key equivalents (Ctrl on Linux), Ctrl-click toggles, Shift ranges, copy/cut/paste/undo, plain-text clipboard fallback, dashed marker styling, native text paste, and first-child drag attachment. The real VS Code webview passed clipboard-event pre-cut/paste checks plus its save/recovery/conflict suite. Native Fcitx5, macOS/Windows shortcuts, and physical VS Code clipboard shortcuts were not manually tested.

@@ -292,3 +292,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .tool-catalog-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tool-catalog-row > .tool-choice { flex: 1; min-width: 0; }
 .tool-catalog-row > button:not(.tool-choice) { flex: 0 0 auto; padding: 4px 6px; font-size: 12px; }
+
+/* Pending cuts retain their place and content until a successful local paste. */
+.node[role=treeitem].pre-cut { outline: 2px dashed var(--text); outline-offset: -3px; }
+
+.node.pre-cut:focus-visible { box-shadow: 0 0 0 2px var(--focus); }

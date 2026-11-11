@@ -1,6 +1,11 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
-  'In navigation, Ctrl/Cmd+C copies a subtree, Ctrl/Cmd+X cuts it, and Ctrl/Cmd+V pastes after the selected task (or into an empty tree). Text fields keep normal text clipboard behavior.': '导航模式中，Ctrl/Cmd+C 复制子树，Ctrl/Cmd+X 剪切子树，Ctrl/Cmd+V 在选中任务之后粘贴（或粘贴到空树）。文本框保留正常的文本剪贴板操作。',
+  'Cut cancelled.': '已取消剪切。',
+  'Subtrees ready to move. Paste at the destination; Escape cancels.': '子树已准备移动。在目标位置粘贴；Escape 取消。',
+  'Choose a paste target outside the cut subtrees.': '请选择剪切子树以外的粘贴目标。',
+  'Cut selection is no longer available.': '剪切选择已不存在。',
+
+  'In navigation, Ctrl/Cmd-click toggles cells; Shift-click selects a visible range. Ctrl/Cmd+C copies the selection; Ctrl/Cmd+X marks it for moving. Paste with Ctrl/Cmd+V after the active task to complete the move. Escape or Undo cancels a pending cut. Text fields keep normal clipboard behavior.': '导航模式中，Ctrl/Cmd+单击切换选择；Shift+单击选择可见范围。Ctrl/Cmd+C 复制选择，Ctrl/Cmd+X 标记待移动项；在目标任务后用 Ctrl/Cmd+V 粘贴以完成移动。Escape 或撤销取消待剪切状态。文本框保留正常剪贴板操作。',
   'Tasks pasted. Undo is available.': '已粘贴任务，可以撤销。',
   'Subtree cut. Paste to insert it; Undo restores it.': '已剪切子树。粘贴以插入，或撤销以恢复。',
   'Subtree copied.': '已复制子树。',

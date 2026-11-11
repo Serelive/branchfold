@@ -112,7 +112,7 @@ export function moveRelative(forest: Forest, id: string, targetId: string, posit
   const remaining = deleteNode(forest, id);
   const target = nodeLocation(remaining, targetId);
   if (!target) return forest;
-  if (position === 'inside') return moveNode(forest, id, targetId, findNode(remaining, targetId)!.children.length);
+  if (position === 'inside') return moveNode(forest, id, targetId, 0);
   return moveNode(forest, id, target.parentId, target.index + (position === 'after' ? 1 : 0));
 }
 

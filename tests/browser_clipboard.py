@@ -40,6 +40,13 @@ def ctrl(key, shift=False):
     actions.append({'type': 'keyUp', 'value': '\ue009'})
     request('/actions', {'actions': [{'type': 'key', 'id': 'keyboard', 'actions': actions}]})
 
+def modified_click(selector, modifier):
+    request('/actions', {'actions': [
+      {'type': 'key', 'id': 'keyboard', 'actions': [{'type': 'keyDown', 'value': modifier}, {'type': 'pause', 'duration': 0}, {'type': 'pause', 'duration': 0}, {'type': 'keyUp', 'value': modifier}]},
+      {'type': 'pointer', 'id': 'mouse', 'parameters': {'pointerType': 'mouse'}, 'actions': [
+        {'type': 'pointerMove', 'duration': 0, 'origin': js('return document.querySelector(' + json.dumps(selector) + ')'), 'x': 0, 'y': 0},
+        {'type': 'pointerDown', 'button': 0}, {'type': 'pointerUp', 'button': 0}, {'type': 'pause', 'duration': 0}]}]})
+
 try:
     request('/url', {'url': 'http://127.0.0.1:5174/'})
     wait('document.querySelector("main")')
@@ -59,19 +66,43 @@ try:
     wait('document.querySelectorAll("[role=treeitem]").length === 3')
     js('document.querySelector("[data-row-id=r]").focus()')
     ctrl('x')
-    wait('document.querySelectorAll("[role=treeitem]").length === 1')
+    wait('document.querySelectorAll(".pre-cut").length === 2')
+    assert js('return document.querySelectorAll("[role=treeitem]").length') == 3
+    assert js('return getComputedStyle(document.querySelector(".pre-cut")).outlineStyle') == 'dashed'
+    js('document.querySelector("[data-row-id=done]").focus()')
     ctrl('v')
+    wait('!document.querySelector(".pre-cut") && document.querySelector("[role=treeitem]").dataset.rowId === "done"')
+    ctrl('z')
+    wait('document.querySelector("[role=treeitem]").dataset.rowId === "r"')
+    # Real modifier-click selection, with a fixed range anchor.
+    js('document.querySelector("[data-row-id=r]").click()')
+    modified_click('[data-row-id=done] input', '\ue009')
+    wait('document.querySelectorAll("[aria-selected=true]").length === 2')
+    ctrl('c')
+    ctrl('v')
+    wait('document.querySelectorAll("[role=treeitem]").length === 7')
+    ctrl('z')
     wait('document.querySelectorAll("[role=treeitem]").length === 3')
-    ctrl('z')
-    wait('document.querySelectorAll("[role=treeitem]").length === 1')
-    ctrl('z')
-    wait('document.querySelector("[data-row-id=r]")')
+    js('document.querySelector("[data-row-id=r]").click()')
+    modified_click('[data-row-id=done] input', '\ue008')
+    wait('document.querySelectorAll("[aria-selected=true]").length === 3')
+    modified_click('[data-row-id=done] input', '\ue009')
+    wait('document.querySelectorAll("[aria-selected=true]").length === 2')
     # The native text clipboard remains text-only while editing.
     js('document.querySelector("input[data-node-id=r]").click(); document.querySelector("input[data-node-id=r]").select()')
     ctrl('c')
     js('document.querySelector("input[data-node-id=c]").click(); document.querySelector("input[data-node-id=c]").select()')
     ctrl('v')
     wait('document.querySelector("input[data-node-id=c]").value === "Root"')
-    print('PASS: Firefox native Ctrl+C/X/V/Z, subtree metadata, native text paste, and startup folding')
+    # Attach Root inside Done branch; it must precede the existing child.
+    js('document.querySelector("[data-row-id=r]").click(); document.querySelector("[data-row-id=done]").scrollIntoView({block:"center"})')
+    request('/actions', {'actions': [{'type': 'pointer', 'id': 'mouse', 'parameters': {'pointerType': 'mouse'}, 'actions': [
+      {'type': 'pointerMove', 'duration': 0, 'origin': js('return document.querySelector("[data-row-id=r] .node-control")'), 'x': 0, 'y': 0},
+      {'type': 'pointerDown', 'button': 0},
+      {'type': 'pointerMove', 'duration': 100, 'origin': js('return document.querySelector("[data-row-id=done]")'), 'x': 0, 'y': 0},
+      {'type': 'pointerUp', 'button': 0}]}]})
+    wait('JSON.parse(localStorage.getItem("branchfold.tree.v1")).nodes[0].id === "done"')
+    assert js('return JSON.parse(localStorage.getItem("branchfold.tree.v1")).nodes[0].children.map(n=>n.id)') == ['r', 'd']
+    print('PASS: Firefox native Ctrl+C/X/V/Z, subtree metadata, multi-selection, deferred cut, native text paste, startup folding, and first-child attachment')
 finally:
     request('', method='DELETE')

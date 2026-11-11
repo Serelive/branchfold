@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b2 on `feat/intertwined-roots` — initial folding and clipboard refinements implemented and validated; ready for the next requested change. New development documents use the `b2` prefix; stable references retain their names.
+Current focus: b2 on `feat/intertwined-roots` — first-child attachment, navigation multi-selection, and deferred cut/paste implemented and validated; ready for the next requested change. New development documents use the `b2` prefix; stable references retain their names.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -35,3 +35,9 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Fold checked branches whose descendants are all finished on opening/import
   - [x] Add copy, cut, paste with undo and preserve native text editing
   - [x] Validate 91 tests, both builds, native Firefox shortcuts, and VS Code webview integration; update the [b2 implementation reference](docs/b2_implementation.md)
+
+- [x] b2: selection and deferred movement
+  - [x] Insert an inside drop as the target's first child
+  - [x] Add Ctrl/Cmd-click toggles and Shift-click ranges with group clipboard and selection undo
+  - [x] Keep pre-cut sources in place until a valid paste; mark them and support cancellation
+  - [x] Validate 98 tests, both builds, native Firefox selection/clipboard/drag, and VS Code webview integration; update the b2 reference

@@ -54,7 +54,7 @@ Opening a tree or confirming an import folds checked branches whose descendants 
 | Navigation | Space | Toggle completion |
 | Navigation | Backspace | Delete selected task and subtree immediately; Undo restores them |
 | Navigation | Delete | Delete, with confirmation for descendants |
-| Navigation | Ctrl/Cmd + C / X / V | Copy subtree / cut subtree / paste after selection |
+| Navigation | Ctrl/Cmd + C / X / V | Copy selection / prepare cut / paste after active task |
 | Navigation | Ctrl/Cmd + Z / Shift + Ctrl/Cmd + Z | Undo / redo |
 | Editing | Enter | Create the next sibling |
 | Editing | Tab / Shift+Tab | Indent / outdent |
@@ -79,8 +79,14 @@ If saved data cannot be read, the app preserves it and pauses editing. If saving
 
 The VS Code extension keeps its working tree separate from browser storage and saves only on request. Project-relative artifact navigation remains planned work.
 
-## Copy, cut, and paste
+## Multi-selection and clipboard
 
-Select a row and use Ctrl/Cmd+C or Ctrl/Cmd+X to copy or cut its whole subtree, including tools and completion. Ctrl/Cmd+V inserts after the selected task at the same level; in an empty outline, focus **Add root task** and paste. Pasting after the focused view root returns to its parent view so the new sibling is visible. Use indentation to make pasted tasks children.
+In navigation mode, **Ctrl-click** (Cmd-click on macOS) toggles individual cells. **Shift-click** selects the inclusive range of visible rows from the original anchor to the clicked row, in either direction. A plain click or navigation command starts a single selection. Modifier-clicks on titles and controls select without editing or activating them.
 
-Cut removes the subtree immediately after writing the clipboard. Cut and paste are separate undoable changes; repeated pastes create independent copies. The system clipboard also contains ordinary checklist Markdown for other editors. You can paste checklist Markdown from outside Branchfold (up to 2 MB); unrelated prose is omitted. In title fields, shortcuts retain normal text editing.
+Ctrl/Cmd+C copies the selected subtrees in document order. A selected descendant is included only once through its selected ancestor. Ctrl/Cmd+V inserts after the active task, selects the pasted roots, and preserves their nesting, tools, and completion. Copies receive fresh IDs. In an empty outline, focus **Add root task** and paste. Pasting after a focused view root reveals its parent view.
+
+Ctrl/Cmd+X starts a **pending cut**: dashed outlines mark the source subtrees, which stay in place and remain saved. Select a destination outside those subtrees, then paste to move them together. The move preserves IDs and is one undoable operation. Escape, Undo, or copying another outline selection cancels the pending cut. Editing the tree also cancels it; selecting a destination does not.
+
+Pending cuts belong to the current editor session. Pasting into another application or another Branchfold window copies the clipboard content; it cannot delete the source in this window. The source remains marked until cancelled. Repeated pastes after a completed move create copies. When a browser supplies only plain text, matching the pending Markdown identifies the move; cancel the pending cut first if you want that same text pasted as a copy.
+
+Text fields retain native text clipboard and undo. Clipboard Markdown also works with other editors; external checklist Markdown can be pasted up to 2 MB. Row actions and dragging operate on the active cell, while copy/cut operate on the selection. Dropping A inside B makes A the **first child** of B.
