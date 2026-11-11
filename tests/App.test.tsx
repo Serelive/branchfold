@@ -341,7 +341,8 @@ async function longPress(user: ReturnType<typeof userEvent.setup>, target: HTMLE
 }
 
 async function fold(user: ReturnType<typeof userEvent.setup>, title: string, expanded: boolean) {
-  await user.click(screen.getByRole('button', { name: `Node control ${title}` }));
+  const control = screen.getByRole('button', { name: `Node control ${title}` });
+  if (control.getAttribute('aria-expanded') !== String(expanded)) await user.click(control);
   await waitFor(() => expect(screen.getByRole('button', { name: `Node control ${title}` }).getAttribute('aria-expanded')).toBe(String(expanded)));
 }
 

@@ -50,6 +50,8 @@ Use the Node version in [`.nvmrc`](../.nvmrc), or Node 22.12+ as declared in [pa
 
 CI runs tests and both builds on pull requests to `main` and pushes to `main`. GUI tests require a local browser or VS Code and are not part of CI. After a VS Code test, check that `.tools/vscode-integration.json` has a fresh success result; do not rely only on the process exit code.
 
+Run `python3 tests/browser_clipboard.py` against the same servers for native copy/cut/paste/undo and startup folding. It uses a disposable Firefox profile.
+
 Optional Firefox suites also include `tests/browser_appearance.py` and `tests/browser_website_refinements.py`. Some scripts retain historical UI expectations; inspect failures against current behavior and update stale assertions when changing the relevant UI. Report which suites actually ran.
 
 ## Local fixtures

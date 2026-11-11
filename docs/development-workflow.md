@@ -9,3 +9,5 @@ QuickFix requests go directly to implementation without a report. QuickFeature r
 Archive completed reviews by absorbing lasting decisions into current references, abandoning temporary instructions, and retaining raw records under `docs/archive/`. Keep raw reviews unchanged and use the archive index to explain context. Prefer descriptive document names over branch/version names unless the user requests a named review artifact.
 
 Commit coherent, validated changes. Agents need user authorization for publishing, pushes, branch switches, and GitHub settings changes.
+
+The current development round is b2. New round-specific documents use the `b2` prefix; established references and standard GitHub files keep their stable names.

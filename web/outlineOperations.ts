@@ -26,3 +26,15 @@ export function expandToFirstUnchecked(node: TaskNode, collapsed: Set<string>): 
   visit(node);
   collapsed.delete(node.id);
 }
+
+// Compute initial view state without changing completion or saved task data.
+export function completedBranches(forest: Forest): Set<string> {
+  const collapsed = new Set<string>();
+  function visit(node: TaskNode): boolean {
+    const childrenDone = node.children.map(visit).every(Boolean);
+    if (node.done && childrenDone && node.children.length) collapsed.add(node.id);
+    return node.done && childrenDone;
+  }
+  forest.forEach(visit);
+  return collapsed;
+}

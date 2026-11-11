@@ -1,5 +1,14 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'In navigation, Ctrl/Cmd+C copies a subtree, Ctrl/Cmd+X cuts it, and Ctrl/Cmd+V pastes after the selected task (or into an empty tree). Text fields keep normal text clipboard behavior.': '导航模式中，Ctrl/Cmd+C 复制子树，Ctrl/Cmd+X 剪切子树，Ctrl/Cmd+V 在选中任务之后粘贴（或粘贴到空树）。文本框保留正常的文本剪贴板操作。',
+  'Tasks pasted. Undo is available.': '已粘贴任务，可以撤销。',
+  'Subtree cut. Paste to insert it; Undo restores it.': '已剪切子树。粘贴以插入，或撤销以恢复。',
+  'Subtree copied.': '已复制子树。',
+  'Clipboard operation failed.': '剪贴板操作失败。',
+  'Clipboard exceeds the 2 MB limit.': '剪贴板内容超过 2 MB 限制。',
+  'Clipboard contains no checklist tasks.': '剪贴板中没有清单任务。',
+  'Paste target is no longer available.': '粘贴目标已不存在。',
+
   'Edit tool {name}': '编辑工具“{name}”', 'Move tool {name} up': '上移工具“{name}”', 'Move tool {name} down': '下移工具“{name}”',
   'Remove tool {name}': '移除工具“{name}”', 'Tool name': '工具名称', 'This tool already exists.': '此工具已存在。',
 

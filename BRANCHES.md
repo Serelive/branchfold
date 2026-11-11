@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b2 on `feat/intertwined-roots` — fold completed branches on opening/import and add subtree clipboard operations. New development documents use the `b2` prefix; stable references retain their names.
+Current focus: b2 on `feat/intertwined-roots` — initial folding and clipboard refinements implemented and validated; ready for the next requested change. New development documents use the `b2` prefix; stable references retain their names.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -31,7 +31,7 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [ ] Verify current keyboard, pointer, narrow-layout, IME, and recovery behavior in both hosts
   - [ ] Record benefits and friction, then choose the next small improvement
 
-- [ ] b2: initial interaction refinements
-  - [ ] Fold checked branches whose descendants are all finished on opening/import
-  - [ ] Add copy, cut, paste with undo and preserve native text editing
-  - [ ] Validate both hosts and update the implementation reference
+- [x] b2: initial interaction refinements
+  - [x] Fold checked branches whose descendants are all finished on opening/import
+  - [x] Add copy, cut, paste with undo and preserve native text editing
+  - [x] Validate 91 tests, both builds, native Firefox shortcuts, and VS Code webview integration; update the [b2 implementation reference](docs/b2_implementation.md)

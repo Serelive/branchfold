@@ -77,6 +77,19 @@ exports.run = async function () {
           const moved = document.querySelector('[role="treeitem"][aria-label="Child"]');
           moved.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true }));
           await waitFor(() => document.querySelector('[role="treeitem"][aria-label="Child"]').getAttribute('aria-level') === '2');
+          const treeRoot = document.querySelector('[role="treeitem"][aria-label="Original"]');
+          treeRoot.focus();
+          const transfer = new DataTransfer();
+          treeRoot.dispatchEvent(new ClipboardEvent('copy', { clipboardData: transfer, bubbles: true, cancelable: true }));
+          if (!transfer.getData('text/plain').includes('ChatGPT')) throw new Error('Copy lost tool metadata');
+          treeRoot.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+          await waitFor(() => document.querySelectorAll('[role="treeitem"]').length === 4);
+          document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+          await waitFor(() => document.querySelectorAll('[role="treeitem"]').length === 2);
+          document.querySelector('[role="treeitem"][aria-label="Original"]').dispatchEvent(new ClipboardEvent('cut', { clipboardData: transfer, bubbles: true, cancelable: true }));
+          await waitFor(() => document.querySelectorAll('[role="treeitem"]').length === 0);
+          document.querySelector('.primary').dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+          await waitFor(() => document.querySelectorAll('[role="treeitem"]').length === 2);
           api.postMessage({ type: 'appearanceProbe', samples, badgeColors, loaded: document.readyState });
         })().catch(error => api.postMessage({ type: 'appearanceProbe', error: String(error) }));
       })();
@@ -100,6 +113,7 @@ exports.run = async function () {
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');
     passed.push('real VS Code webview loads built assets and completes host handshake');
+    passed.push('webview clipboard events preserve subtree metadata and support cut, paste into an empty tree, and undo');
     const recoveryTree = JSON.stringify({ version: 1, nodes: [{ id: 'recovery', title: 'Unsaved recovery', tools: ['工具', 'Obsidian'], done: false, children: [] }] });
     const draftMessage = { type: 'draft', dirty: true, document: { ...port.current(), name: 'BRANCHES.md' }, tree: recoveryTree };
     await new Promise((resolve, reject) => {

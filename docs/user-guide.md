@@ -39,6 +39,8 @@ The right-edge arrow slides the row aside to reveal **Focus subtree**, **Delete 
 
 Open **Settings** for **Dark mode**, **Chinese mode / 中文**, visualization options, and import/export. The drawer starts closed; Escape or a click outside closes it. Dark mode and Chinese mode start off and remember your choices in local storage. Task titles remain unchanged when switching languages. Directory guides, Ancestor titles, Leaf drawings, and Expanded branch bars start enabled; Unchecked branch bars starts disabled.
 
+Opening a tree or confirming an import folds checked branches whose descendants are all checked. Branches containing unfinished work stay visible. This only changes the view.
+
 ### Keyboard shortcuts
 
 | Context | Keys | Action |
@@ -52,6 +54,7 @@ Open **Settings** for **Dark mode**, **Chinese mode / 中文**, visualization op
 | Navigation | Space | Toggle completion |
 | Navigation | Backspace | Delete selected task and subtree immediately; Undo restores them |
 | Navigation | Delete | Delete, with confirmation for descendants |
+| Navigation | Ctrl/Cmd + C / X / V | Copy subtree / cut subtree / paste after selection |
 | Navigation | Ctrl/Cmd + Z / Shift + Ctrl/Cmd + Z | Undo / redo |
 | Editing | Enter | Create the next sibling |
 | Editing | Tab / Shift+Tab | Indent / outdent |
@@ -75,3 +78,9 @@ The browser editor saves its working tree in localStorage, whether it was create
 If saved data cannot be read, the app preserves it and pauses editing. If saving fails, edits remain in memory and the app prompts you to export them. Task content stays local.
 
 The VS Code extension keeps its working tree separate from browser storage and saves only on request. Project-relative artifact navigation remains planned work.
+
+## Copy, cut, and paste
+
+Select a row and use Ctrl/Cmd+C or Ctrl/Cmd+X to copy or cut its whole subtree, including tools and completion. Ctrl/Cmd+V inserts after the selected task at the same level; in an empty outline, focus **Add root task** and paste. Pasting after the focused view root returns to its parent view so the new sibling is visible. Use indentation to make pasted tasks children.
+
+Cut removes the subtree immediately after writing the clipboard. Cut and paste are separate undoable changes; repeated pastes create independent copies. The system clipboard also contains ordinary checklist Markdown for other editors. You can paste checklist Markdown from outside Branchfold (up to 2 MB); unrelated prose is omitted. In title fields, shortcuts retain normal text editing.
