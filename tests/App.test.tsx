@@ -466,7 +466,7 @@ it('deletes only a website cell in place, restores it with undo, and keeps the t
   await user.click(screen.getByRole('button', { name: 'Focus subtree Alpha' }));
   await actions(user, 'Alpha');
   const tray = screen.getByRole('group', { name: 'Actions for Alpha' });
-  expect(within(tray).getAllByRole('button').map(b => b.textContent)).toEqual(['Focus subtree', 'Delete cell', 'Delete subtree']);
+  expect(within(tray).getAllByRole('button').map(b => b.textContent)).toEqual(['Delete cell', 'Delete subtree']);
   await user.click(within(tray).getByRole('button', { name: 'Delete cell' }));
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes.map((n: {id: string}) => n.id)).toEqual(['c', 'b']);
   expect(screen.getByRole('treeitem', { name: 'Child' }).getAttribute('aria-level')).toBe('1');
@@ -512,6 +512,8 @@ it.each(['website', 'extension'])('toggles unchecked bars independently and prom
   const onChange = vi.fn(), onSave = vi.fn();
   localStorage.setItem(STORAGE_KEY, serializeForest(nodes));
   render(<App document={mode === 'extension' ? { initialForest: nodes, onChange, onSave, onExport: vi.fn(), status: '', toolbar: null } : undefined} />);
+  expect(screen.getByRole('button', { name: 'Focus subtree Unchecked' }).textContent).toBe('↗');
+  expect(screen.getByRole('button', { name: 'Assign tools to Unchecked' }).textContent).toBe('+ Tool');
   const marker = (title: string) => screen.getByRole('button', { name: `Node control ${title}` }).querySelector('.expansion-marker');
   expect(marker('Unchecked')).toBeNull(); expect(marker('Checked')).toBeTruthy();
   await openSettings(user);
@@ -523,7 +525,7 @@ it.each(['website', 'extension'])('toggles unchecked bars independently and prom
   expect(marker('Unchecked')).toBeNull();
   await actions(user, 'Unchecked');
   const tray = screen.getByRole('group', { name: 'Actions for Unchecked' });
-  expect(within(tray).getAllByRole('button').map(b => b.textContent)).toEqual(['Focus subtree', 'Delete cell', 'Delete subtree']);
+  expect(within(tray).getAllByRole('button').map(b => b.textContent)).toEqual(['Delete cell', 'Delete subtree']);
   await user.click(within(tray).getByRole('button', { name: 'Delete cell' }));
   expect(screen.getByRole('treeitem', { name: 'Leaf' }).getAttribute('aria-level')).toBe('1');
   expect(onSave).not.toHaveBeenCalled();
@@ -606,8 +608,9 @@ it('assigns several tools and persists a manually ordered catalog separately fro
   await user.click(screen.getByRole('button', { name: 'Assign tools to Task' }));
   expect(screen.getAllByRole('checkbox').map(el => el.textContent!.slice(1))).toEqual(order);
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
-  await actions(user, 'Task');
-  expect(screen.getByRole('button', { name: 'Focus subtree Task' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Focus subtree Task' }).textContent).toBe('↗');
+  expect(screen.getByRole('button', { name: 'Assign tools to Task' }).textContent).toBe('+ Tool');
+  expect(screen.getByRole('button', { name: 'Actions for Task' }).getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByRole('button', { name: 'Tool' })).toBeNull();
 });
 

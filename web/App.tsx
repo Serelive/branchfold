@@ -486,14 +486,14 @@ function Editor({ document: host }: AppProps) {
           {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
           <button className="row-action" aria-label={t('Add sibling after {title}', { title: label })} title={t("Add sibling (B in navigation)")} onClick={() => sibling(node.id)}>{t("+ Next")}</button>
           <button className="row-action" aria-label={t('Add child to {title}', { title: label })} title={t("Add child (C in navigation)")} onClick={() => create(node.id)}>{t("+ Child")}</button>
-          <button className="row-action" aria-label={t('Assign tools to {title}', { title: label })} aria-expanded={toolId === node.id} onClick={event => { toolAnchor.current = event.currentTarget; setActionsId(null); setEditingId(null); setToolId(toolId === node.id ? null : node.id); }}>{t("+Tool")}</button>
+          <button className="row-action" aria-label={t('Assign tools to {title}', { title: label })} aria-expanded={toolId === node.id} onClick={event => { toolAnchor.current = event.currentTarget; setActionsId(null); setEditingId(null); setToolId(toolId === node.id ? null : node.id); }}>{t("+ Tool")}</button>
+          <button className="row-action" aria-label={t('Focus subtree {title}', { title: label })} title={t("Focus subtree")} onClick={() => zoom(node.id)}>↗</button>
           <button className="actions-trigger" aria-label={`${actionsOpen ? t("Close") : t("Actions for")} ${label}`}
             aria-expanded={actionsOpen} title={actionsOpen ? t("Close actions") : t("Reveal actions")}
             onClick={() => setActionsId(actionsOpen ? null : node.id)}>{actionsOpen ? '›' : '‹'}</button>
         </div>
         <div className="action-panel" role="group" aria-label={t('Actions for {title}', { title: label })} aria-hidden={!actionsOpen} inert={!actionsOpen}
           onFocusCapture={() => rowFocused(node.id)}>
-          <button aria-label={t('Focus subtree {title}', { title: label })} onClick={() => act(() => zoom(node.id))}>{t("Focus subtree")}</button>
           <button className="danger" aria-label={t("Delete cell")} title={t("Delete only this cell; promote its children in place")} onClick={() => act(() => remove(node.id, false, true))}>{t("Delete cell")}</button>
           <button className="danger" aria-label={t("Delete subtree")} title={t("Delete subtree")} onClick={() => act(() => requestDelete(node.id))}>{t("Delete subtree")}</button>
         </div>

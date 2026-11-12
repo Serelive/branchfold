@@ -25,7 +25,7 @@ The [shared editor reference](shared-editor.md) describes the conversion format 
 
 ## Work with a task tree
 
-Click a row background to select a task, or click its title to edit. The mode indicator shows which keyboard commands apply. Use **+ Next** and **+ Child** to grow the tree, and **Focus subtree** in the right-edge sliding tray to focus on a subtree. Breadcrumbs return to an ancestor or **All tasks**.
+Click a row background to select a task, or click its title to edit. The mode indicator shows which keyboard commands apply. Use **+ Next** and **+ Child** to grow the tree, and the **↗ Focus subtree** button beside **+ Tool** to focus on a subtree. Breadcrumbs return to an ancestor or **All tasks**.
 
 The left handle combines three actions:
 
@@ -33,7 +33,7 @@ The left handle combines three actions:
 - **Hold:** preview completion after half a second, then release to apply it. Checking a task checks its descendants; unchecking changes only that task.
 - **Drag:** move the subtree. Moving after a hold cancels the completion preview and starts dragging. An insertion line shows placement before or after a subtree; a highlighted row shows placement inside it. Escape cancels the drag.
 
-The right-edge arrow slides the row aside to reveal **Focus subtree**, **Delete cell** (promote its children in place) and **Delete subtree**, without shifting other rows. If a move takes a task outside the current view, **Go to moved node** reveals it.
+The right-edge arrow slides the row aside to reveal **Delete cell** (promote its children in place) and **Delete subtree**, without shifting other rows. If a move takes a task outside the current view, **Go to moved node** reveals it.
 
 ### Appearance and language
 

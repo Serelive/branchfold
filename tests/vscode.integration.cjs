@@ -35,6 +35,13 @@ exports.run = async function () {
         (async () => {
           await waitFor(() => document.querySelector('input.title'));
           if (document.querySelector('[role="treeitem"][aria-selected="true"]')?.getAttribute('aria-label') !== 'Child') throw new Error('Initial selection must be the unfinished leaf');
+          const focusChild = document.querySelector('button[aria-label="Focus subtree Child"]');
+          if (!focusChild?.closest('.node') || focusChild.textContent !== '↗' || !focusChild.getClientRects().length) throw new Error('Focus must be a visible row arrow');
+          if (document.querySelector('button[aria-label="Assign tools to Original"]').textContent !== '+ Tool') throw new Error('Tool label spacing');
+          focusChild.click();
+          await waitFor(() => !document.querySelector('[role="treeitem"][aria-label="Original"]'));
+          document.querySelector('nav[aria-label="Subtree navigation"] button').click();
+          await waitFor(() => document.querySelector('[role="treeitem"][aria-label="Original"]'));
           const badge = document.querySelector('.node .tool-badge');
           if (badge?.textContent !== 'ChatGPT') throw new Error('Tool badge missing');
           const badgeColors = [];

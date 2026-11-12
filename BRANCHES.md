@@ -41,3 +41,5 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Add Ctrl/Cmd-click toggles and Shift-click ranges with group clipboard and selection undo
   - [x] Keep pre-cut sources in place until a valid paste; mark them and support cancellation
   - [x] Validate 98 tests, both builds, native Firefox selection/clipboard/drag, and VS Code webview integration; update the b2 reference
+
+- [x] b2: expose Focus subtree as a ↗ row button and space the + Tool label in both hosts
