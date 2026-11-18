@@ -42,6 +42,12 @@ exports.run = async function () {
           await waitFor(() => !document.querySelector('[role="treeitem"][aria-label="Original"]'));
           document.querySelector('nav[aria-label="Subtree navigation"] button').click();
           await waitFor(() => document.querySelector('[role="treeitem"][aria-label="Original"]'));
+          const deadlineToggle = [...document.querySelectorAll('button')].find(button => button.textContent === 'Deadline');
+          deadlineToggle.click();
+          await waitFor(() => document.querySelector('.deadline-panel'));
+          if (!document.querySelector('input[type="date"]')) throw new Error('Deadline control missing');
+          deadlineToggle.click();
+          await waitFor(() => !document.querySelector('.deadline-panel'));
           const badge = document.querySelector('.node .tool-badge');
           if (badge?.textContent !== 'ChatGPT') throw new Error('Tool badge missing');
           const badgeColors = [];
@@ -143,6 +149,13 @@ exports.run = async function () {
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     await vscode.window.showTextDocument(document);
     passed.push('draft editing leaves disk unchanged; view closure opens unsaved recovery tasks');
+    const deadlineTree = { version: 1, nodes: [{ id: 'root', title: 'Original', tool: 'ChatGPT', deadline: '2026-11-30', done: false, children: [{ id: 'child', title: 'Child', done: false, children: [] }] }] };
+    await saveTree(port, { ...port.current(), tree: JSON.stringify(deadlineTree) });
+    assert.equal(await fs.readFile(file, 'utf8'), original.replace('"tool":"ChatGPT"', '"tool":"ChatGPT","deadline":"2026-11-30"'));
+    await vscode.commands.executeCommand('undo');
+    await document.save();
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+    passed.push('deadline-only save preserves headings, notes, tool metadata, BOM and CRLF; editor undo restores bytes');
     const initial = request();
     assert.equal(await fs.readFile(file, 'utf8'), original);
     passed.push('loading and preparing edits leaves the original document unchanged');

@@ -17,7 +17,7 @@ npm run build:extension
 code --extensionDevelopmentPath="$PWD/extension" "$PWD"
 ```
 
-Run **Branchfold: Open Markdown Task Document** in the Command Palette and choose a file. The extension uses the same task UI and editing gestures as the web app. Edits stay in its working tree until **Save document** or Ctrl/Cmd+S. Saving replaces the file with its structured checklist tree; headings, notes, and other unstructured content are omitted. **Open source** shows the attached document, where editor undo can restore the previous content after a save.
+Run **Branchfold: Open Markdown Task Document** in the Command Palette and choose a file. The extension uses the same task UI and editing gestures as the web app. Edits stay in its working tree until **Save document** or Ctrl/Cmd+S. Deadline-only saves preserve the source document. Other edits replace the file with its structured checklist tree; headings, notes, and other unstructured content are omitted. **Open source** shows the attached document, where editor undo can restore the previous content after a save.
 
 External changes refresh a clean view automatically. If you have unsaved tree edits, the extension keeps them and shows a conflict. Review the source, export your local tree, or choose **Reload source** and confirm discarding local edits. Resolve existing unsaved source-editor changes before saving from Branchfold. Closing a view with unsaved edits opens an untitled recovery document containing those tasks. A recovery draft is also kept in VS Code workspace state until saved or explicitly discarded.
 
@@ -90,3 +90,17 @@ Ctrl/Cmd+X starts a **pending cut**: dashed outlines mark the source subtrees, w
 Pending cuts belong to the current editor session. Pasting into another application or another Branchfold window copies the clipboard content; it cannot delete the source in this window. The source remains marked until cancelled. Repeated pastes after a completed move create copies. When a browser supplies only plain text, matching the pending Markdown identifies the move; cancel the pending cut first if you want that same text pasted as a copy.
 
 Text fields retain native text clipboard and undo. Clipboard Markdown also works with other editors; external checklist Markdown can be pasted up to 2 MB. Row actions and dragging operate on the active cell, while copy/cut operate on the selection. Dropping A inside B makes A the **first child** of B.
+
+## Deadline waves
+
+Open a task’s sliding action panel with **‹**, then set its **Deadline** using the date picker. Clear the picker or choose **Remove deadline** to remove it. Dates use your local calendar and apply to the task and its descendants. Checking a task does not remove its deadline.
+
+Choose **Deadline** in the toolbar to show or hide the side-by-side fire panel. Each explicitly dated task creates its own wave: a flame on every visible row in its subtree. Parent and child deadlines coexist. Earlier deadlines appear further left on a shared linear scale; today and overdue dates stay at the left edge. Overdue waves have a dashed outline and an exclamation mark. Hover a flame for its task, full date, and time remaining. Flames are also keyboard-focusable with accessible labels. A focused subtree retains its ancestor deadline waves.
+
+The panel starts off and preserves your selection and subtree view. Narrow windows scroll horizontally. Dates remain in Markdown and JSON exports, browser storage, clipboard copies, and moved subtrees. Markdown uses one trailing comment, for example:
+
+```markdown
+- [ ] Release <!--branchfold:{"tool":"VSCode","deadline":"2026-11-30"}-->
+```
+
+In VS Code, saves that change only deadlines preserve the rest of the source document. Other tree edits retain the existing checklist-conversion workflow. Website Markdown replacement imports also retain the source for deadline-only export during that session; a reload retains the tasks and dates but not the imported source formatting. Save or export before closing when that formatting matters.

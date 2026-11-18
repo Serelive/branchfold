@@ -1,5 +1,17 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'Deadline-only saves preserve source formatting. Other edits write the checklist tree only, omitting headings and notes.': '仅修改截止日期时保留原文格式。其他编辑仅保存任务清单，省略标题和笔记。',
+  'Deadline': '截止日期',
+  'Deadline for {title}': '{title}的截止日期',
+  'Remove deadline': '移除截止日期',
+  'Deadline waves': '截止日期火浪',
+  'Today / overdue': '今天 / 已逾期',
+  'Future': '未来',
+  'Overdue': '已逾期',
+  'Due today': '今天到期',
+  'days': '天',
+  'Assign a deadline in a task’s action panel.': '在任务操作面板中设置截止日期。',
+
   'Cut cancelled.': '已取消剪切。',
   'Subtrees ready to move. Paste at the destination; Escape cancels.': '子树已准备移动。在目标位置粘贴；Escape 取消。',
   'Choose a paste target outside the cut subtrees.': '请选择剪切子树以外的粘贴目标。',

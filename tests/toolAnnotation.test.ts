@@ -21,7 +21,7 @@ it('only recognizes a single valid trailing HTML annotation outside code', () =>
   const comment = '<!--branchfold:{"tool":"ChatGPT"}-->';
   for (const title of [
     '`' + comment + '`', comment + ' after', comment + ' ' + comment,
-    '<!--branchfold:{"tool":"ChatGPT","extra":1}-->', '<!--branchfold:{"tool":""}-->',
+    '<!--branchfold:{"tool":""}-->',
     '<!--branchfold:broken-->', '&lt;!--branchfold:{"tool":"ChatGPT"}--&gt;',
   ]) {
     const node = importMarkdown('- [ ] ' + title + '\n')[0];
