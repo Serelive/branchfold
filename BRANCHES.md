@@ -48,3 +48,5 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Add date metadata, contextual assignment, and source-preserving deadline updates
   - [x] Render overlapping subtree waves on a shared local-calendar scale
   - [x] Validate persistence, structural edits, overlap, and row alignment; update stable references
+
+- [x] b2: refine deadline artwork with muted outlined flames, theme-aware colors, and badge-style dates; verify light/dark Firefox layout and both builds

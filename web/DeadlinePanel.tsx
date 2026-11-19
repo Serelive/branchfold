@@ -39,7 +39,7 @@ export default function DeadlinePanel({ forest, visible, enabled, children }: { 
           style={{ left: `calc(20px + (100% - 64px) * ${wave.position})`, top: centers[id] + separation(wave.id, id, wave.position), zIndex: index + 1 }}
           title={`${wave.title} · ${wave.date} · ${wave.days < 0 ? t('Overdue') : wave.days === 0 ? t('Due today') : `${wave.days} ${t('days')}`}`}
           aria-label={`${wave.title} · ${wave.date} · ${wave.days < 0 ? t('Overdue') : wave.days === 0 ? t('Due today') : `${wave.days} ${t('days')}`}`}>
-          <svg viewBox="0 0 30 32" aria-hidden="true"><path d="M26 3C14 5 23 12 8 8c5 6-9 9-5 16 4 9 22 8 24-2 2-7-4-10-1-19Z"/><path className="flame-core" d="M20 15c-9 0-3 6-10 7 1 7 14 8 10-7Z"/></svg>
+          <svg viewBox="0 0 30 32" aria-hidden="true"><path d="M26 25C30 18 24 10 17 9c2 4 0 6-3 5C9 12 7 7 3 8c3 4 0 7 1 11 1 7 7 10 13 10 4 0 7-1 9-4Z"/><path className="flame-core" d="M23 24c-1-5-7-3-10-7 0 5 4 9 10 7"/></svg>
           {rowIndex === 0 && <span className="wave-label">{wave.days < 0 ? '! ' : ''}{wave.date.slice(5)}</span>}
         </button>)}
       </div>)}
