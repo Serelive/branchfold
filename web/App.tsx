@@ -1,5 +1,3 @@
-import DeadlinePanel from './DeadlinePanel';
-import { validDeadline } from './deadlines';
 import { selectedRoots, selectionRange } from './selection';
 import { TREE_CLIPBOARD_TYPE, CUT_CLIPBOARD_TYPE, readClipboardTree, pasteTree, moveSelection } from './clipboard';
 import ToolCatalogSettings from './ToolCatalogSettings';
@@ -11,7 +9,7 @@ import { addNode, updateNode, toggleCompletion, serializeForest, parseForest, fi
 import { loadForest, saveForest } from './storage';
 import NodeControl from './NodeControl';
 import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
-import { appendForest, decodeMarkdown, exportMarkdown, saveMarkdown, importMarkdown } from './markdown';
+import { appendForest, decodeMarkdown, exportMarkdown, importMarkdown } from './markdown';
 import type { ReactNode } from 'react';
 import { PreferencesProvider, useUI } from './preferences';
 import SettingsPanel from './SettingsPanel';
@@ -41,7 +39,6 @@ function Editor({ document: host }: AppProps) {
     try { return { nodes: host?.initialForest ?? loadForest(localStorage), error: false }; }
     catch { return { nodes: [] as Forest, error: true }; }
   });
-  const [deadlinesEnabled, setDeadlinesEnabled] = useState(false);
   const [forest, setForest] = useState(initial.nodes);
   const [catalog, setCatalog] = useState(() => loadCatalog(initial.nodes));
   useEffect(() => { try { localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); } catch { /* Session choices remain usable. */ } }, [catalog]);
@@ -79,8 +76,6 @@ function Editor({ document: host }: AppProps) {
   const editor = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const markdownInput = useRef<HTMLInputElement>(null);
-  const importedSource = useRef<string | null>(null);
-  const pendingSource = useRef<string | null>(null);
   const importVersion = useRef(0);
   const editGroup = useRef<string | null>(null);
   const composing = useRef(false);
@@ -157,9 +152,10 @@ function Editor({ document: host }: AppProps) {
     nodePath(next, id).slice(0, -1).forEach(node => expanded.delete(node.id));
     setCollapsed(expanded);
   }
-  function create(parentId: string | null, afterId?: string) {
+  function create(parentId: string | null, afterId?: string, first = false) {
     const id = crypto.randomUUID();
     let next = addNode(forest, parentId, id);
+    if (first) next = moveNode(next, id, parentId, 0);
     if (afterId) {
       const location = nodeLocation(next, afterId)!;
       next = moveNode(next, id, parentId, location.index + 1);
@@ -225,7 +221,7 @@ function Editor({ document: host }: AppProps) {
   function exportTree(format: 'json' | 'md') {
     try {
       if (host) host.onExport(forest, format);
-      else download(format === 'json' ? serializeForest(forest) : importedSource.current === null ? exportMarkdown(forest) : saveMarkdown(importedSource.current, forest), format);
+      else download(format === 'json' ? serializeForest(forest) : exportMarkdown(forest), format);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Export failed.'); }
   }
   async function readBackup(file: File, format: 'json' | 'md') {
@@ -234,7 +230,7 @@ function Editor({ document: host }: AppProps) {
       if (file.size > 2 * 1024 * 1024) throw new Error('Backup exceeds the 2 MB import limit.');
       const source = format === 'md' ? decodeMarkdown(await file.arrayBuffer()) : null;
       const nodes = source === null ? parseForest(await file.text()) : importMarkdown(source);
-      if (version === importVersion.current) { pendingSource.current = source; setPendingImport(nodes); }
+      if (version === importVersion.current) { setPendingImport(nodes); }
     } catch (error) {
       if (version === importVersion.current) setImportError(error instanceof Error ? error.message : 'Could not read backup.');
     }
@@ -339,7 +335,14 @@ function Editor({ document: host }: AppProps) {
       }
       return;
     }
-    if (!id || event.altKey || event.metaKey) return;
+    if (!id || event.metaKey) return;
+    if (isTitle && editingId === id && event.ctrlKey && event.key === 'Enter') {
+      event.preventDefault(); create(id, undefined, !event.altKey); return;
+    }
+    if (isRow && !event.ctrlKey && event.altKey && event.key.toLowerCase() === 'c') {
+      event.preventDefault(); create(id); return;
+    }
+    if (event.altKey) return;
     if (isTitle) {
       if (event.ctrlKey) return;
       if (event.key === 'Backspace' && event.repeat && !event.shiftKey && textBackspace.current) {
@@ -385,7 +388,7 @@ function Editor({ document: host }: AppProps) {
         break;
       case 'Enter': case 'F2': event.preventDefault(); focus(id, true); break;
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
-      case 'c': case 'C': event.preventDefault(); create(id); break;
+      case 'c': case 'C': event.preventDefault(); create(id, undefined, true); break;
       case ' ': event.preventDefault(); change(toggleCompletion(forest, id)); break;
       case 'Backspace': event.preventDefault(); remove(id, backwardBackspace.current); break;
       case 'Delete': event.preventDefault(); requestDelete(id); break;
@@ -491,7 +494,7 @@ function Editor({ document: host }: AppProps) {
             onChange={event => change(updateNode(forest, node.id, n => ({ ...n, title: event.target.value })), node.id)} />
           {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
           <button className="row-action" aria-label={t('Add sibling after {title}', { title: label })} title={t("Add sibling (B in navigation)")} onClick={() => sibling(node.id)}>{t("+ Next")}</button>
-          <button className="row-action" aria-label={t('Add child to {title}', { title: label })} title={t("Add child (C in navigation)")} onClick={() => create(node.id)}>{t("+ Child")}</button>
+          <button className="row-action" aria-label={t('Add child to {title}', { title: label })} title={t("Add child at end (Alt+C in navigation)")} onClick={() => create(node.id)}>{t("+ Child")}</button>
           <button className="row-action" aria-label={t('Assign tools to {title}', { title: label })} aria-expanded={toolId === node.id} onClick={event => { toolAnchor.current = event.currentTarget; setActionsId(null); setEditingId(null); setToolId(toolId === node.id ? null : node.id); }}>{t("+ Tool")}</button>
           <button className="row-action" aria-label={t('Focus subtree {title}', { title: label })} title={t("Focus subtree")} onClick={() => zoom(node.id)}>↗</button>
           <button className="actions-trigger" aria-label={`${actionsOpen ? t("Close") : t("Actions for")} ${label}`}
@@ -500,12 +503,6 @@ function Editor({ document: host }: AppProps) {
         </div>
         <div className="action-panel" role="group" aria-label={t('Actions for {title}', { title: label })} aria-hidden={!actionsOpen} inert={!actionsOpen}
           onFocusCapture={() => rowFocused(node.id)}>
-          <label className="deadline-picker">{t("Deadline")}<input type="date" aria-label={t('Deadline for {title}', { title: label })} value={node.deadline ?? ''} onChange={event => {
-            const deadline = event.target.value;
-            if (deadline && !validDeadline(deadline)) return;
-            change(updateNode(forest, node.id, current => { const { deadline: old, ...rest } = current; return deadline ? { ...rest, deadline } : rest; }));
-          }} /></label>
-          {node.deadline && <button onClick={() => change(updateNode(forest, node.id, current => { const { deadline: old, ...rest } = current; return rest; }))}>{t("Remove deadline")}</button>}
           <button className="danger" aria-label={t("Delete cell")} title={t("Delete only this cell; promote its children in place")} onClick={() => act(() => remove(node.id, false, true))}>{t("Delete cell")}</button>
           <button className="danger" aria-label={t("Delete subtree")} title={t("Delete subtree")} onClick={() => act(() => requestDelete(node.id))}>{t("Delete subtree")}</button>
         </div>
@@ -529,7 +526,6 @@ function Editor({ document: host }: AppProps) {
           <button disabled={!past.length && !pendingCut} onClick={() => restore('undo')}>{t("Undo")}</button><button disabled={!future.length} onClick={() => restore('redo')}>{t("Redo")}</button>
           <input ref={markdownInput} type="file" hidden accept=".md,.markdown,text/markdown,text/plain" aria-label={t("Markdown import")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'md'); event.target.value = ''; }} />
           <input ref={fileInput} type="file" hidden accept=".json,application/json" aria-label={t("JSON backup")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'json'); event.target.value = ''; }} />
-          <button aria-pressed={deadlinesEnabled} onClick={() => setDeadlinesEnabled(current => !current)}>{t("Deadline")}</button>
           <SettingsPanel>
             <ToolCatalogSettings names={toolOptions} manual={catalog.manual} onChange={setCatalog} />
             <fieldset><legend>{t("Tree display")}</legend>
@@ -546,14 +542,14 @@ function Editor({ document: host }: AppProps) {
             </fieldset>
           </SettingsPanel>
         </div></div>
-        <p className="mode" aria-live="polite">{editingId ? t("Editing · Enter: next sibling · Tab / Shift+Tab: indent / outdent · Esc: navigate") : t("Navigation · Enter: edit · B: sibling · C: child · Space: complete · Ctrl+↑/↓: move · Ctrl+←/→: outdent/indent")}{selected && ` · ${selected.title || t("Untitled task")}`}</p>
+        <p className="mode" aria-live="polite">{editingId ? t("Editing · Enter: sibling · Ctrl+Enter: first child · Ctrl+Alt+Enter: last child · Tab: indent · Esc: navigate") : t("Navigation · Enter: edit · B: sibling · C: first child · Alt+C: last child · Space: complete · Ctrl+↑/↓: move · Ctrl+←/→: outdent/indent")}{selected && ` · ${selected.title || t("Untitled task")}`}</p>
         {importError && <p role="alert" className="warning">{t("Backup not imported:")} {t(importError)}</p>}
         {pendingImport !== null && <section className="import-preview" aria-label={t("Backup preview")}>
           <h3>{importMode === 'append' ? t("Append these tasks?") : forest.length ? t("Replace the current tree?") : t("Import this tree?")}</h3>
           <p>{t('{tasks} tasks in {roots} roots.', { tasks: flatten(pendingImport).length, roots: pendingImport.length })} {importMode === 'append' ? t("The imported roots will follow the existing roots.") : forest.length ? t("Current work will be replaced. Export it first if needed.") : t("The imported tasks will fill your empty outline.")}{' '}{t("Undo is available until you close this page.")}</p>
           {importFormat === 'md' && <p>{t("Only checklist tasks are imported. Headings, notes, and other unstructured content are omitted; the original file stays unchanged.")}</p>}
           <ul>{pendingImport.slice(0, 5).map(node => <li key={node.id}>{node.title || t("Untitled task")}</li>)}</ul>
-          <button onClick={() => { const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport; importedSource.current = importMode === 'replace' ? pendingSource.current : null; change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport))); setPendingImport(null); setViewRootId(null); setCollapsed(completedBranches(next)); setMovedId(null); setPendingDelete(null); setEditingId(null); setSelectedId(defaultSelection(next)); setSelectedIds(new Set(defaultSelection(next) ? [defaultSelection(next)!] : [])); setSelectionAnchor(defaultSelection(next)); setNotice('Backup imported. Undo is available.'); }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
+          <button onClick={() => { const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport; change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport))); setPendingImport(null); setViewRootId(null); setCollapsed(completedBranches(next)); setMovedId(null); setPendingDelete(null); setEditingId(null); setSelectedId(defaultSelection(next)); setSelectedIds(new Set(defaultSelection(next) ? [defaultSelection(next)!] : [])); setSelectionAnchor(defaultSelection(next)); setNotice('Backup imported. Undo is available.'); }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
           <button onClick={() => { importVersion.current++; setPendingImport(null); }}>{t("Cancel import")}</button>
         </section>}
         {deletion && <section className="warning" aria-label={t("Delete confirmation")}><p>{t('Delete “{title}” and its {count} descendants? Undo can recover them during this session.', { title: deletion.title || t('Untitled task'), count: flatten(deletion.children).length })}</p>
@@ -562,9 +558,7 @@ function Editor({ document: host }: AppProps) {
           {scope && nodePath(forest, scope.id).map(node => <span key={node.id}> / <button aria-current={node.id === viewRootId ? 'page' : undefined} onClick={() => zoom(node.id)}>{node.title || t("Untitled task")}</button></span>)}
         </nav>
         {movedId && findNode(forest, movedId) && <button className="goto" onClick={() => { setViewRootId(null); expandPath(forest, movedId); focus(movedId); setMovedId(null); }}>{t("Go to moved node")}</button>}
-        <DeadlinePanel forest={forest} visible={visible} enabled={deadlinesEnabled}>
         {forest.length ? renderNodes(shown) : <div className="empty"><h3>{t("Start with a rough objective.")}</h3><p>{t("Capture a thought, then break it into smaller steps as you go.")}</p></div>}
-        </DeadlinePanel>
         <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
         {draggedId && <p className="drag-status" role="status">{drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
       </section>

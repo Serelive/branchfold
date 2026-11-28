@@ -90,7 +90,7 @@ function DocumentEditor() {
     <strong>{s.base.name}</strong><span>{s.dirty ? t("Unsaved tree changes") : t("Tree loaded")}{s.base.dirty ? t(" · source editor has unsaved changes") : ''}</span>
     <button disabled={!!s.pending || !!conflict} onClick={save}>{t("Save document")}</button>
     <button onClick={() => documentHost!.postMessage({ type: 'source' })}>{t("Open source")}</button>
-    <p>{t("Deadline-only saves preserve source formatting. Other edits write the checklist tree only, omitting headings and notes.")}</p>
+    <p>{t("Save writes the checklist tree only. Headings, notes, and other unstructured text are omitted.")}</p>
     {notice && <p role={conflict ? 'alert' : 'status'}>{t(notice)}</p>}
     {conflict && <button onClick={() => setConfirmReload(true)}>{t("Reload source")}</button>}
     {confirmReload && <div role="alert"><p>{t("Discard your unsaved tree and load the latest source? Export it first if needed.")}</p><button onClick={() => { if (s.latest) adopt(s.latest); remember(); setNotice('Latest source loaded.'); }}>{t("Discard edits and reload")}</button><button onClick={() => setConfirmReload(false)}>{t("Keep editing")}</button></div>}

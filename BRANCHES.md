@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b2 — deadline fire waves implemented; ready for user review. Validated 106 tests, both builds, Firefox row alignment and editing, and VS Code source-preserving deadline saves.
+Current focus: b2 — deadline system retired and first/last-child shortcuts implemented; validated 108 tests and native Firefox shortcuts.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -44,9 +44,11 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
 
 - [x] b2: expose Focus subtree as a ↗ row button and space the + Tool label in both hosts
 
-- [x] b2: deadline fire waves
+- [x] b2: deadline fire waves (historical implementation; retired below)
   - [x] Add date metadata, contextual assignment, and source-preserving deadline updates
   - [x] Render overlapping subtree waves on a shared local-calendar scale
   - [x] Validate persistence, structural edits, overlap, and row alignment; update stable references
 
 - [x] b2: refine deadline artwork with muted outlined flames, theme-aware colors, and badge-style dates; verify light/dark Firefox layout and both builds
+
+- [x] b2: retire deadline UI and metadata behavior; add first/last-child shortcuts in editing and navigation

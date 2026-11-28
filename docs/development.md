@@ -58,4 +58,4 @@ Optional Firefox suites also include `tests/browser_appearance.py` and `tests/br
 
 Use disposable documents for save/import tests. The ignored `sandbox/` is an independent project root: keep its files and links inside it. A fresh checkout excludes personal fixtures and `materials/branchfold-backup.json`; create a synthetic checklist instead. CI must not depend on ignored data.
 
-`python3 tests/browser_deadlines.py` checks three independent parent/child waves, shared temporal positions, fold/expand alignment, date editing, reload, and narrow layout against the same Firefox/Vite servers. Domain/component tests cover date validation, overlapping subtree scopes, persistence, moves, deletion, metadata preservation, and both host configurations. The VS Code integration suite also checks deadline-only source preservation and editor undo.
+Run `python3 tests/browser_child_shortcuts.py` against the same servers to verify native Ctrl+Enter, Ctrl+Alt+Enter, C, and Alt+C ordering and editing focus.

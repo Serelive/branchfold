@@ -1,4 +1,4 @@
-import { saveMarkdown } from '../web/markdown';
+import { exportMarkdown } from '../web/markdown';
 import { parseForest } from '../web/tree';
 
 export interface EditorPort {
@@ -8,12 +8,12 @@ export interface EditorPort {
   save(): Promise<boolean>;
 }
 
-/** Explicit Save patches deadline-only changes; other edits use the established checklist conversion. */
+/** Explicit Save uses the established checklist conversion. */
 export async function saveTree(port: EditorPort, request: { source: string; version: number; tree: string }) {
   const current = port.current();
   if (current.version !== request.version || current.source !== request.source) throw new Error('Conflict: source changed. Your unsaved tree is retained.');
   if (current.dirty) throw new Error('Save or undo edits in the source editor before saving this tree.');
-  const content = saveMarkdown(request.source, parseForest(request.tree));
+  const content = exportMarkdown(parseForest(request.tree));
   if (!await port.diskMatches()) throw new Error('Conflict: file changed on disk. Review the source before saving.');
   if (port.current().version !== request.version) throw new Error('Conflict: source changed before saving.');
   if (content !== current.source && !await port.replace(request.version, 0, current.source.length, content))

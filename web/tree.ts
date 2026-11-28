@@ -1,9 +1,7 @@
-import { validDeadline } from './deadlines';
 import { validToolName, validTools, uniqueTools } from './toolAnnotation';
 export interface TaskNode {
   id: string;
   title: string;
-  deadline?: string;
   metadata?: Record<string, unknown>;
   tool?: string;
   tools?: string[];
@@ -42,9 +40,11 @@ export function parseForest(raw: string): Forest {
   function valid(nodes: unknown): nodes is Forest {
     return Array.isArray(nodes) && nodes.every(node => {
       if (!node || typeof node !== 'object' || typeof node.id !== 'string' || !node.id ||
-          ('deadline' in node && !validDeadline(node.deadline)) || ('metadata' in node && (!node.metadata || typeof node.metadata !== 'object' || Array.isArray(node.metadata))) || ('tools' in node && (!validTools(node.tools) || 'tool' in node)) || ('tool' in node && !validToolName(node.tool)) || ids.has(node.id) || typeof node.title !== 'string' || typeof node.done !== 'boolean') return false;
+          ('metadata' in node && (!node.metadata || typeof node.metadata !== 'object' || Array.isArray(node.metadata))) || ('tools' in node && (!validTools(node.tools) || 'tool' in node)) || ('tool' in node && !validToolName(node.tool)) || ids.has(node.id) || typeof node.title !== 'string' || typeof node.done !== 'boolean') return false;
       if ('tool' in node && typeof node.tool === 'string') node.tool = node.tool.trim();
       if ('tools' in node && validTools(node.tools)) node.tools = uniqueTools(node.tools);
+      delete node.deadline;
+      if (node.metadata) delete node.metadata.deadline;
       ids.add(node.id);
       return valid(node.children);
     });
