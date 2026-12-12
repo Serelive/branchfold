@@ -1,5 +1,12 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'Switch workspace': '切换工作区', 'Switch to {name}': '切换到“{name}”',
+  'Drop a subtree here to move it to {name}': '拖放子树到此处以移至“{name}”',
+  'Move {count} selected tasks to {name}': '将选中的 {count} 项任务移至“{name}”',
+  'Moved to {name}': '已移至“{name}”', 'Move to {name}': '移至“{name}”',
+  'Open': '打开', 'Undo move': '撤销移动', 'Dismiss': '关闭提示',
+  'Could not move tasks. Check browser storage and both workspaces before retrying.': '任务移动失败。请检查浏览器存储和两个工作区后重试。',
+  'Cannot reverse this move. Check for newer changes in the other workspace or a storage problem.': '无法还原本次移动。请检查另一工作区是否有新更改，或浏览器存储是否异常。',
   'Workspace': '工作区', 'Workspaces': '工作区列表', 'Workspace name': '工作区名称',
   '+ New workspace': '+ 新建工作区', 'New workspace': '新建工作区', 'Create workspace': '创建工作区',
   'Rename workspace': '重命名工作区', 'Rename': '重命名', 'Delete workspace': '删除工作区',

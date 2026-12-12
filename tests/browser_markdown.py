@@ -139,3 +139,58 @@ click('.space-trigger')
 assert js('const r=document.querySelector(".space-panel").getBoundingClientRect();return r.left >= 0 && r.right <= innerWidth')
 (ARTIFACTS/'workspaces.png').write_bytes(base64.b64decode(req('/screenshot')))
 print('PASS: workspace rename, creation, native cut/paste isolation, undo, switching, reload and narrow layout')
+
+# Drag a whole subtree to the other workspace, then undo from the destination.
+click('.space-trigger')
+button('Switch to Research')
+wait('document.querySelectorAll("[data-row-id]").length === 3')
+source_handle = js('return document.querySelector(".node-control")')
+destination = js('return document.querySelector(".space-strip button:not([aria-current])")')
+req('/actions', {'actions': [{'type': 'pointer', 'id': 'mouse', 'parameters': {'pointerType': 'mouse'}, 'actions': [
+    {'type': 'pointerMove', 'duration': 0, 'origin': source_handle, 'x': 0, 'y': 0},
+    {'type': 'pointerDown', 'button': 0},
+    {'type': 'pointerMove', 'duration': 220, 'origin': destination, 'x': 0, 'y': 0},
+    {'type': 'pause', 'duration': 100},
+    {'type': 'pointerUp', 'button': 0}]}]})
+wait('document.querySelector(".move-feedback")')
+assert [n['title'] for n in stored()] == ['Other']
+(ARTIFACTS/'workspace-moved.png').write_bytes(base64.b64decode(req('/screenshot')))
+button('Open')
+wait('document.querySelectorAll(".title").length === 3')
+wait('document.activeElement.getAttribute("aria-label") === "Parent edited"')
+assert js('return [...document.querySelectorAll(".title")].map(n=>n.value)') == ['Lecture', 'Parent edited', 'Child']
+button('Undo')
+assert js('return document.querySelectorAll(".title").length === 1')
+button('Switch to Research')
+js('document.querySelector("[data-row-id]").focus()')
+keys('m', ('\ue008', '\ue007'))
+wait('document.querySelector(".move-feedback")')
+button('Undo move')
+assert [n['title'] for n in stored()] == ['Parent edited', 'Other']
+print('PASS: Firefox workspace drop, destination undo, keyboard move and source undo')
+
+# The + target appears only during drag. Start low in a long tree so the
+# sticky workspace strip must remain reachable with the pointer held down.
+many = [{'id': str(i), 'title': 'Task ' + str(i), 'done': False, 'children': []} for i in range(40)]
+load(many)
+js('document.querySelectorAll(".node-control")[38].scrollIntoView({block:"center"})')
+def pointer_actions(actions):
+ req('/actions', {'actions': [{'type': 'pointer', 'id': 'mouse', 'parameters': {'pointerType': 'mouse'}, 'actions': actions}]})
+pointer_actions([
+    {'type': 'pointerMove', 'duration': 0, 'origin': js('return document.querySelectorAll(".node-control")[38]'), 'x': 0, 'y': 0},
+    {'type': 'pointerDown', 'button': 0},
+    {'type': 'pointerMove', 'duration': 80, 'origin': 'pointer', 'x': 36, 'y': -36}])
+wait('document.querySelector(".space-new")')
+pointer_actions([{'type': 'pointerMove', 'duration': 160, 'origin': js('return document.querySelector(".space-new")'), 'x': 0, 'y': 0}])
+wait('document.querySelector(".space-new.drop-space")')
+(ARTIFACTS/'workspace-new.png').write_bytes(base64.b64decode(req('/screenshot')))
+pointer_actions([{'type': 'pointerUp', 'button': 0}])
+wait('document.querySelector(".move-feedback")')
+assert len(stored()) == 39
+button('Open')
+wait('document.activeElement.getAttribute("aria-label") === "Task 38"')
+assert js('return document.querySelector(".space-trigger strong").textContent') == 'Task 38'
+req('/refresh', {})
+wait('document.querySelector(".title")?.value === "Task 38"')
+assert len(stored()) == 39
+print('PASS: drag to create a workspace from a scrolled tree and reopen the result')

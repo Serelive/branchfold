@@ -16,6 +16,10 @@ The [workspace switcher](../web/WorkspaceSwitcher.tsx) manages a local list of n
 
 The browser mounts one editor at a time. Switching saves the current selection, focus, folds, display choices, and undo/redo history in memory. Returning restores them if the stored tree still matches. Reload clears this session state. Pending cuts and import previews end on switching. Failed task saves keep the editor open for export. An unreadable tree pauses editing in that workspace while the others remain accessible. VS Code continues to use one document per editor.
 
+Drag a handle onto the sticky workspace strip to move selected subtrees. The **+ New workspace** drop target takes its name from the first moved root, adding a numeric suffix for duplicates. The [move operation](../web/workspaceMoves.ts) appends non-overlapping roots in document order and remaps conflicting IDs. It checks both saved trees, writes the destination first, and restores its previous contents if the source write fails. Local storage has no multi-key transaction, so an interrupted write can leave a duplicate. Use one editing tab at a time.
+
+Each workspace records the same move in its history. Undo and redo update both trees when the move is next in both histories. This protects newer edits in either workspace. Undo returns tasks to their original locations and retains any workspace created by the drop.
+
 ## Suggested tools
 
 A task can name a tool where work may continue:

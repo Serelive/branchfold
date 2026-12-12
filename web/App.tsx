@@ -6,7 +6,8 @@ import { toolColor, taskTools, toolFields } from './toolAnnotation';
 import ToolEditor from './ToolEditor';
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import { addNode, updateNode, toggleCompletion, serializeForest, parseForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
-import { loadForest, saveForest, loadWorkspaces, workspaceKey, STORAGE_KEY, WORKSPACES_KEY, type Workspaces } from './storage';
+import { nameKey, loadForest, saveForest, loadWorkspaces, workspaceKey, STORAGE_KEY, WORKSPACES_KEY, type Workspaces } from './storage';
+import { moveAcross, restoreMove, stepHistory, type HistoryEntry, type Session, type Snapshot } from './workspaceMoves';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import NodeControl from './NodeControl';
 import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
@@ -26,22 +27,15 @@ const flatten = (nodes: Forest) => visibleNodes(nodes, new Set());
 const defaultSelection = (nodes: Forest) => flatten(nodes).find(node => !node.done && !node.children.length)?.id ?? nodes[0]?.id ?? null;
 const arrowMoves: Record<string, OutlineMove> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'outdent', ArrowRight: 'indent' };
 const titleCharacters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-type Snapshot = { forest: Forest; viewRootId: string | null; collapsed: Set<string>; selectedId: string | null; selectedIds: Set<string>; selectionAnchor: string | null };
 type Drop = { id: string; position: DropPosition };
 
 type AppProps = {
   document?: { initialForest: Forest; onChange: (forest: Forest) => void; onExport: (forest: Forest, format: 'json' | 'md') => void; onSave: () => void; status: string; toolbar: ReactNode };
 };
-type Session = {
-  current: Snapshot;
-  past: Snapshot[];
-  future: Snapshot[];
-  display: { directoryGuides: boolean; leafDrawings: boolean; uncheckedBars: boolean; expandedBars: boolean; ancestorTitles: boolean };
-};
 type BrowserSpace = {
   index: Workspaces;
-  session?: Session;
-  update: (next: Workspaces, session: Session) => boolean;
+  sessions: Map<string, Session>;
+  update: (next: Workspaces, session: Session, expected?: Workspaces) => boolean;
 };
 
 export default function App(props: AppProps = {}) {
@@ -58,11 +52,11 @@ function BrowserEditor() {
   if (!index) return <main><p role="alert" className="warning">{t('The workspace list could not be opened. Check browser storage before reloading. Your tasks have not been changed.')}</p></main>;
 
   const { active, spaces } = index;
-  function update(next: Workspaces, session: Session) {
+  function update(next: Workspaces, session: Session, expected?: Workspaces) {
     const deleting = !next.spaces.some(space => space.id === active);
     try {
       // A stale tab must not remove workspaces created in another tab.
-      if (JSON.stringify(loadWorkspaces(localStorage).spaces) !== JSON.stringify(spaces)) return false;
+      if (JSON.stringify(loadWorkspaces(localStorage).spaces) !== JSON.stringify(expected?.spaces ?? spaces)) return false;
       if (deleting && serializeForest(loadForest(localStorage, active)) !== serializeForest(session.current.forest)) return false;
       localStorage.setItem(WORKSPACES_KEY, JSON.stringify(next));
       if (deleting) {
@@ -74,7 +68,7 @@ function BrowserEditor() {
       return true;
     } catch { return false; }
   }
-  return <Editor key={active} space={{ index, session: sessions.current.get(active), update }} />;
+  return <Editor key={active} space={{ index, sessions: sessions.current, update }} />;
 }
 
 function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) {
@@ -84,7 +78,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const [initial] = useState(() => {
     try {
       const nodes = host?.initialForest ?? loadForest(localStorage, spaceId);
-      const session = space?.session;
+      const session = space?.sessions.get(space.index.active);
       // Only restore selection and undo if the saved tree still matches this tab.
       const resume = session && serializeForest(session.current.forest) === serializeForest(nodes) ? session : undefined;
       return { nodes, resume, error: false };
@@ -106,8 +100,8 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const [expandedBars, setExpandedBars] = useState(display?.expandedBars ?? true);
   const [ancestorTitles, setAncestorTitles] = useState(display?.ancestorTitles ?? true);
   const [completionPreview, setCompletionPreview] = useState<string | null>(null);
-  const [past, setPast] = useState<Snapshot[]>(initial.resume?.past ?? []);
-  const [future, setFuture] = useState<Snapshot[]>(initial.resume?.future ?? []);
+  const [past, setPast] = useState<HistoryEntry[]>(initial.resume?.past ?? []);
+  const [future, setFuture] = useState<HistoryEntry[]>(initial.resume?.future ?? []);
   const [saveError, setSaveError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => previous ? previous.selectedId : defaultSelection(initial.nodes));
   const [pendingCut, setPendingCut] = useState<{ token: string; text: string; ids: Set<string> } | null>(null);
@@ -120,9 +114,12 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const [actionsId, setActionsId] = useState<string | null>(null);
   const suppressControlClick = useRef<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropSpace, setDropSpace] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<{ destination?: string; error?: string } | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => previous?.collapsed ?? completedBranches(initial.nodes));
-  const [focusRequest, setFocusRequest] = useState<{ id: string; edit: boolean } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; edit: boolean } | null>(() =>
+    spaceId && selectedId && initial.resume?.past.at(-1)?.move?.to === spaceId ? { id: selectedId, edit: false } : null);
   const [movedId, setMovedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<Forest | null>(null);
@@ -149,6 +146,12 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const deletion = pendingDelete ? findNode(forest, pendingDelete) : undefined;
 
   useEffect(() => {
+    if (!transfer?.destination) return;
+    const timeout = setTimeout(() => setTransfer(null), 8000);
+    return () => clearTimeout(timeout);
+  }, [transfer]);
+
+  useEffect(() => {
     if (!focusRequest) return;
     const selector = focusRequest.edit ? '[data-node-id]' : '[data-row-id]';
     const element = Array.from(editor.current?.querySelectorAll<HTMLElement>(selector) ?? [])
@@ -161,10 +164,18 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     if (!draggedId) return;
     let frame: number;
     const scroll = () => {
-      const y = pointer.current?.y ?? null;
-      if (y !== null) {
+      if (pointer.current) {
+        const { x, y } = pointer.current;
         const speed = y < 72 ? -Math.ceil((72 - y) / 4) : y > innerHeight - 72 ? Math.ceil((y - innerHeight + 72) / 4) : 0;
-        if (speed) { window.scrollBy(0, speed); if (pointer.current) previewDrop(pointer.current.x, y); }
+        const strip = document.elementFromPoint(x, y)?.closest('.space-strip');
+        const tabs = strip?.querySelector<HTMLElement>('.space-tabs');
+        if (tabs && tabs.scrollWidth > tabs.clientWidth) {
+          const { left, right } = tabs.getBoundingClientRect();
+          if (x >= left && x <= right && (x < left + 24 || x > right - 24)) {
+            tabs.scrollLeft += x < left + 24 ? -5 : 5;
+            previewDrop(x, y);
+          }
+        } else if (speed && !strip) { window.scrollBy(0, speed); previewDrop(x, y); }
       }
       frame = requestAnimationFrame(scroll);
     };
@@ -173,8 +184,57 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   }, [draggedId]);
 
   function snapshot(): Snapshot { return { forest, viewRootId, collapsed, selectedId, selectedIds, selectionAnchor }; }
+  function session(): Session {
+    return { current: snapshot(), past, future, display: { directoryGuides, leafDrawings, uncheckedBars, expandedBars, ancestorTitles } };
+  }
+  function switchSpace(next: Workspaces) {
+    return !!space && !saveError && space.update(next, session());
+  }
+  function openSpace(id: string) {
+    if (space && id !== spaceId && !switchSpace({ ...space.index, active: id })) {
+      setTransfer({ error: 'Workspace changes could not be saved. Export your tasks before reloading.' });
+    }
+  }
+  function showSession(next: Session) {
+    const state = next.current;
+    editGroup.current = null;
+    setPast(next.past); setFuture(next.future);
+    setForest(state.forest); setViewRootId(state.viewRootId); setCollapsed(state.collapsed);
+    setSelectedIds(state.selectedIds); setSelectionAnchor(state.selectionAnchor);
+    setEditingId(null); setSelectedId(state.selectedId); setMovedId(null); setPendingDelete(null);
+    setActionsId(null); setPendingCut(null); setTransfer(null);
+    setFocusRequest({ id: state.selectedId ?? '', edit: false });
+  }
+  function moveToWorkspace(id: string, destination: string) {
+    if (!space || destination === spaceId) return;
+    setActionsId(null);
+    try {
+      if (saveError) throw new Error();
+      const ids = selectedIds.has(id) ? selectedIds : new Set([id]);
+      let index = space.index;
+      if (destination === 'new') {
+        const base = selectedRoots(forest, ids)[0].title.trim() || t('New workspace');
+        const names = new Set(index.spaces.map(item => nameKey(item.name)));
+        let name = base;
+        for (let suffix = 2; names.has(nameKey(name)); suffix++) name = `${base} (${suffix})`;
+        destination = crypto.randomUUID();
+        index = { ...index, spaces: [...index.spaces, { id: destination, name }] };
+        if (!switchSpace(index)) throw new Error();
+      }
+      try {
+        showSession(moveAcross(index, space.sessions, session(), destination, ids));
+      } catch (error) {
+        if (index !== space.index) space.update(space.index, session(), index);
+        throw error;
+      }
+      setNotice('');
+      setTransfer({ destination });
+    } catch {
+      setTransfer({ error: 'Could not move tasks. Check browser storage and both workspaces before retrying.' });
+    }
+  }
   function save(next: Forest) {
-    setForest(next);
+    setTransfer(null); setForest(next);
     if (host) { host.onChange(next); return; }
     try { saveForest(localStorage, next, spaceId); setSaveError(false); }
     catch { setSaveError(true); }
@@ -195,13 +255,21 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     if (pendingCut) { setPendingCut(null); setNotice('Cut cancelled.'); return; }
     const source = direction === 'undo' ? past : future;
     const next = source.at(-1); if (!next) return;
-    editGroup.current = null;
-    if (direction === 'undo') { setPast(past.slice(0, -1)); setFuture([...future, snapshot()]); }
-    else { setFuture(future.slice(0, -1)); setPast([...past, snapshot()].slice(-100)); }
-    save(next.forest); setViewRootId(next.viewRootId); setCollapsed(next.collapsed);
-    setSelectedIds(next.selectedIds); setSelectionAnchor(next.selectionAnchor);
-    setEditingId(null); setSelectedId(next.selectedId); setMovedId(null); setPendingDelete(null);
-    setFocusRequest({ id: next.selectedId ?? '', edit: false });
+    if (next.move && space) {
+      try {
+        if (saveError) throw new Error();
+        const restored = restoreMove(space.index, space.sessions, session(), direction);
+        showSession(restored);
+        setCatalog(current => mergeCatalog(current, discoverTools(restored.current.forest)));
+      } catch {
+        setTransfer({ error: 'Cannot reverse this move. Check for newer changes in the other workspace or a storage problem.' });
+        return;
+      }
+    } else {
+      const restored = stepHistory(session(), direction);
+      showSession(restored);
+      save(restored.current.forest);
+    }
     setNotice(direction === 'undo' ? 'Change undone.' : 'Change redone.');
   }
   function expandPath(next: Forest, id: string) {
@@ -341,6 +409,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
         event.clipboardData.setData(TREE_CLIPBOARD_TYPE, serializeForest(nodes));
         if (operation === 'cut') {
           const token = crypto.randomUUID();
+          setTransfer(null);
           event.clipboardData.setData(CUT_CLIPBOARD_TYPE, token);
           setPendingCut({ token, text, ids: new Set(nodes.map(node => node.id)) });
           setNotice('Subtrees ready to move. Paste at the destination; Escape cancels.');
@@ -355,12 +424,12 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   }
   function keyboard(event: KeyboardEvent) {
     if (host && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!composing.current) host.onSave(); return; }
-    if (pendingCut && event.key === 'Escape' && !composing.current) { event.preventDefault(); setPendingCut(null); setNotice('Cut cancelled.'); return; }
-    if (actionsId && event.key === 'Escape') { event.preventDefault(); focus(actionsId); return; }
     if (pointer.current?.active) {
       if (event.key === 'Escape') { event.preventDefault(); endDrag(); }
       return;
     }
+    if (pendingCut && event.key === 'Escape' && !composing.current) { event.preventDefault(); setPendingCut(null); setNotice('Cut cancelled.'); return; }
+    if (actionsId && event.key === 'Escape') { event.preventDefault(); focus(actionsId); return; }
     if (initial.error || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const target = event.target as HTMLElement;
     const row = target.closest<HTMLElement>('[data-row-id]');
@@ -446,6 +515,12 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
         else if (node.children.length) focus(node.children[0].id);
         break;
       case 'Enter': case 'F2': event.preventDefault(); focus(id, true); break;
+      case 'm': case 'M': {
+        if (!space || space.index.spaces.length < 2) return;
+        event.preventDefault();
+        event.currentTarget.querySelector<HTMLButtonElement>('.space-tabs button:not([aria-current])')?.focus();
+        break;
+      }
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
       case 'c': case 'C': event.preventDefault(); create(id, undefined, true); break;
       case ' ': event.preventDefault(); change(toggleCompletion(forest, id)); break;
@@ -456,6 +531,8 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   }
   function previewDrop(x: number, y: number) {
     const hit = document.elementFromPoint(x, y);
+    const destination = hit?.closest<HTMLElement>('[data-space-id]')?.dataset.spaceId;
+    setDropSpace(destination && destination !== spaceId ? destination : null);
     const tail = hit?.closest<HTMLElement>('[data-tail-id]');
     const row = hit?.closest<HTMLElement>('[data-row-id]');
     const id = tail?.dataset.tailId ?? row?.dataset.rowId;
@@ -470,6 +547,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     if (next?.id !== dropRef.current?.id || next?.position !== dropRef.current?.position) {
       dropRef.current = next; setDrop(next);
     }
+    return destination;
   }
   function pointerDown(event: PointerEvent, id: string) {
     if (event.button !== 0) return;
@@ -477,7 +555,9 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     suppressControlClick.current = null;
     pointer.current = { id, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, active: false };
     event.currentTarget.setPointerCapture(event.pointerId);
-    focus(id);
+    if (space && selectedIds.has(id) && selectedIds.size > 1) {
+      setActionsId(null); setEditingId(null); setSelectedId(id); setFocusRequest({ id, edit: false });
+    } else focus(id);
   }
   function pointerMove(event: PointerEvent, forceDrag = false) {
     const current = pointer.current; if (!current) return;
@@ -485,13 +565,15 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     if (!forceDrag && !current.active && Math.hypot(current.x - current.startX, current.y - current.startY) < 5) return;
     current.active = true; suppressControlClick.current = current.id; setDraggedId(current.id); previewDrop(current.x, current.y);
   }
-  function endDrag() { pointer.current = null; dropRef.current = null; setDraggedId(null); setDrop(null); }
+  function endDrag() { pointer.current = null; dropRef.current = null; setDraggedId(null); setDrop(null); setDropSpace(null); }
   function pointerUp(event: PointerEvent) {
     const current = pointer.current;
+    if (current && !current.active && selectedIds.size > 1) focus(current.id);
     if (current?.active) {
-      previewDrop(event.clientX, event.clientY);
+      const destination = previewDrop(event.clientX, event.clientY);
       const target = dropRef.current;
-      if (target) applyMove(moveRelative(forest, current.id, target.id, target.position), current.id);
+      if (destination) moveToWorkspace(current.id, destination);
+      else if (target) applyMove(moveRelative(forest, current.id, target.id, target.position), current.id);
     }
     endDrag();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -524,7 +606,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
         <div role="treeitem" aria-label={label} aria-level={level} aria-selected={selectedIds.has(node.id)}
           aria-expanded={node.children.length ? !closed : undefined} data-row-id={node.id}
           tabIndex={selectedId === node.id || (!selectedId && visible[0]?.id === node.id) ? 0 : -1}
-          className={`node ${node.done ? 'done' : ''} ${selectedIds.has(node.id) ? 'active' : ''} ${draggedId === node.id ? 'dragging' : ''} ${pendingCut && nodePath(forest, node.id).some(ancestor => pendingCut.ids.has(ancestor.id)) ? 'pre-cut' : ''}`}
+          className={`node ${node.done ? 'done' : ''} ${selectedIds.has(node.id) ? 'active' : ''} ${draggedId === node.id || (dropSpace && selectedIds.has(node.id)) ? 'dragging' : ''} ${pendingCut && nodePath(forest, node.id).some(ancestor => pendingCut.ids.has(ancestor.id)) ? 'pre-cut' : ''}`}
           onFocusCapture={() => rowFocused(node.id)}
           onPointerDownCapture={event => {
             if (!editingId && (event.ctrlKey || event.metaKey || event.shiftKey)) { event.preventDefault(); event.stopPropagation(); }
@@ -572,13 +654,15 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     })}</ul>;
   }
 
+  const destination = space?.index.spaces.find(item => item.id === transfer?.destination);
+  const dropName = space?.index.spaces.find(item => item.id === dropSpace)?.name ?? t('New workspace');
+  const movePrompt = selectedIds.size > 1
+    ? t('Move {count} selected tasks to {name}', { count: selectedIds.size, name: dropName })
+    : t('Move to {name}', { name: dropName });
   return <main className="outline-editor" onKeyDown={keyboard}>
     <header><div className="brand">⤷ Branchfold <span lang="zh">丛序</span></div>
       {space ? <WorkspaceSwitcher index={space.index} canDelete={!initial.error && !saveError}
-        onUpdate={next => !saveError && space.update(next, {
-          current: snapshot(), past, future,
-          display: { directoryGuides, leafDrawings, uncheckedBars, expandedBars, ancestorTitles },
-        })} />
+        onUpdate={switchSpace} />
         : <span className="badge">{t("LOCAL PROTOTYPE")}</span>}
     </header>
     {toolId && toolAnchor.current && <ToolEditor key={toolId} anchor={toolAnchor.current} initial={taskTools(findNode(forest, toolId) ?? {})} options={toolOptions} onCreate={name => setCatalog(current => mergeCatalog(current, [name]))}
@@ -586,6 +670,34 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       onSave={tools => { change(updateNode(forest, toolId, node => { const { tool: previous, tools: previousTools, ...rest } = node; return { ...rest, ...toolFields(tools) }; })); setToolId(null); focus(toolId); }} />}
     {host?.toolbar}
     <section className="intro"><p className="eyebrow">{t("A LITTLE STRUCTURE. ROOM TO CHANGE.")}</p><h1>{t("Make room for the next step.")}</h1><p>{t("A living task tree for plans that evolve with action.")}</p></section>
+    {space && (space.index.spaces.length > 1 || draggedId) &&
+      <div className={`space-strip ${draggedId ? 'receiving' : ''} ${space.index.spaces.length === 1 ? 'single' : ''}`}
+        role="group" aria-label={t('Switch workspace')}>
+        <div className="space-tabs">
+          {space.index.spaces.map(item => <button key={item.id} data-space-id={item.id}
+            aria-label={t('Switch to {name}', { name: item.name })} aria-current={item.id === spaceId ? 'true' : undefined}
+            className={dropSpace === item.id ? 'drop-space' : ''} title={item.id === spaceId ? item.name : t('Drop a subtree here to move it to {name}', { name: item.name })}
+            onKeyDown={event => {
+              if (!selectedId || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key === 'Escape') {
+                event.preventDefault(); event.stopPropagation(); setFocusRequest({ id: selectedId, edit: false });
+              } else if (event.shiftKey && event.key === 'Enter') {
+                event.preventDefault(); moveToWorkspace(selectedId, item.id);
+              }
+            }}
+            onClick={() => openSpace(item.id)}>{item.name}</button>)}
+        </div>
+        {draggedId && <span className={`space-new ${dropSpace === 'new' ? 'drop-space' : ''}`} data-space-id="new">{t('+ New workspace')}</span>}
+      </div>}
+    {transfer && <div className="move-feedback" role={transfer.error ? 'alert' : 'status'}>
+      {transfer.error && <span>{t(transfer.error)}</span>}
+      {space && destination && <>
+        <span>{t('Moved to {name}', { name: destination.name })}</span>
+        <button onClick={() => openSpace(destination.id)}>{t('Open')}</button>
+        <button onClick={() => restore('undo')}>{t('Undo move')}</button>
+      </>}
+      <button aria-label={t('Dismiss')} onClick={() => setTransfer(null)}>×</button>
+    </div>}
     {initial.error ? <section role="alert" className="warning"><h2>{t("Your saved tree could not be opened.")}</h2><p>{t("Editing is paused to protect existing data. Storage may be unavailable, or the saved format may be invalid. No data has been overwritten. Restore browser storage access or recover the original data before reloading.")}</p></section> : <>
       <section className={`workspace ${directoryGuides ? 'directory-guides' : ''} ${leafDrawings ? 'leaf-drawings' : ''} ${ancestorTitles ? 'ancestor-titles' : ''} ${draggedId ? 'is-dragging' : ''}`} aria-label={t("Task tree")} ref={editor}>
         <div className="toolbar"><h2>{t("Your task tree")}</h2><div className="toolbar-buttons">
@@ -626,7 +738,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
         {movedId && findNode(forest, movedId) && <button className="goto" onClick={() => { setViewRootId(null); expandPath(forest, movedId); focus(movedId); setMovedId(null); }}>{t("Go to moved node")}</button>}
         {forest.length ? renderNodes(shown) : <div className="empty"><h3>{t("Start with a rough objective.")}</h3><p>{t("Capture a thought, then break it into smaller steps as you go.")}</p></div>}
         <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
-        {draggedId && <p className="drag-status" role="status">{drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
+        {draggedId && <p className="drag-status" role="status">{dropSpace ? movePrompt : drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
       </section>
       <p role="status" className={saveError ? 'warning' : 'save-status'}>{host ? host.status : saveError ? t("Changes are only in memory: browser storage could not save them. Export JSON before leaving.") : t("Saved in this browser · No account or connection needed")}{notice && ` · ${t(notice)}`}</p>
       <details className="help"><summary>{t("Keyboard and recovery")}</summary><p>{t("In navigation, Ctrl/Cmd-click toggles cells; Shift-click selects a visible range. Ctrl/Cmd+C copies the selection; Ctrl/Cmd+X marks it for moving. Paste with Ctrl/Cmd+V after the active task to complete the move. Escape or Undo cancels a pending cut. Text fields keep normal clipboard behavior.")}</p><p>{t("Click a title to edit, or a row background to select. The left control expands branches or checks/unchecks leaves on click. Long-press previews completion and commits on release. Moving while held cancels the preview and starts dragging. The right-edge arrow slides the row aside to reveal actions; Escape closes them. Arrows navigate visible tasks. Left collapses or selects a parent; Right expands or selects a child. Escape leaves editing, then steps to the parent view. F2 also edits. In navigation, Backspace directly removes the selected subtree; Undo restores it. Delete requests deletion with confirmation for parents. While editing, Backspace erases one character per tap or three per held repeat. A press starting with text never deletes the cell. Release and press again on an empty title to remove the task; holding then continues deleting upward. Empty parents require confirmation.")}</p><p>{t("Ctrl/Cmd+Z (Shift to redo) applies to outline history in navigation mode. Text fields retain native text undo. Use Tab to navigate controls outside editing; Escape leaves title editing before tabbing away. Buttons and the sliding action tray remain available when shortcuts conflict with your system.")}</p><p>{t("Undo retains 100 changes in this session. Export important work before closing. Checking a task checks all its descendants. Unchecking affects only that task; descendants keep their state.")}</p></details>

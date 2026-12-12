@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b3 — independent browser workspaces. Next, try switching between real plans and backing up each tree separately.
+Current focus: b3 — drag subtrees between browser workspaces. Next, try the gesture on a touch device with a long outline.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -57,3 +57,6 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Keep existing data in Main and support creation, switching, renaming, and confirmed deletion
   - [x] Isolate tasks, tool lists, history, view state, imports, and exports
   - [x] Verify 114 automated tests, both builds, Firefox workspace and clipboard interactions, and VS Code document integration
+  - [x] Drag selected subtrees to an existing or new workspace, with paired undo and redo
+  - [x] Verify 119 automated tests, both builds, and Firefox drag, keyboard, and reload behavior
+  - [ ] Recheck VS Code integration in a foreground window. The webview test timed out, and a diagnostic run reached native editor undo without restoring the original file.

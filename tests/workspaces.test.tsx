@@ -198,3 +198,146 @@ it('protects unreadable trees and workspace lists and keeps VS Code file-backed'
   expect(screen.queryByRole('button', { name: /^Workspace / })).toBeNull();
   expect(button('+ Add root task')).toBeTruthy();
 });
+
+const nested = serializeForest([
+  { id: 'a', title: 'Paper', tool: 'Zotero', done: false, children: [
+    { id: 'b', title: 'Draft', done: true, metadata: { note: 'Keep' }, children: [] },
+  ] },
+  { id: 'c', title: 'Meeting', done: false, children: [] },
+  { id: 'd', title: 'Read', done: false, children: [] },
+]);
+const otherKey = workspaceKey(STORAGE_KEY, 'other');
+function setupMove() {
+  localStorage.setItem(STORAGE_KEY, nested);
+  localStorage.setItem(WORKSPACES_KEY, JSON.stringify({ active: 'main', spaces: [
+    { id: 'main', name: 'Main' }, { id: 'other', name: 'Courses' },
+  ] }));
+  render(<App />);
+  return userEvent.setup();
+}
+async function sendPaper(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('treeitem', { name: 'Paper' }));
+  await user.keyboard('m{Shift>}{Enter}{/Shift}');
+}
+
+function dragTo(destination: string, cancel = false) {
+  vi.stubGlobal('PointerEvent', MouseEvent);
+  const handle = button('Node control Paper');
+  handle.setPointerCapture = () => {};
+  handle.hasPointerCapture = () => false;
+  document.elementFromPoint = () => document.querySelector(`[data-space-id="${destination}"]`);
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, clientX: 50, clientY: 400, button: 0 });
+  fireEvent.pointerMove(handle, { pointerId: 1, isPrimary: true, clientX: 50, clientY: 270, button: 0 });
+  fireEvent.pointerMove(handle, { pointerId: 1, isPrimary: true, clientX: 60, clientY: 270, button: 0 });
+  if (cancel) fireEvent.keyDown(handle, { key: 'Escape' });
+  fireEvent.pointerUp(handle, { pointerId: 1, isPrimary: true, clientX: 60, clientY: 270, button: 0 });
+}
+
+it('moves a focused tree after existing roots, resolves ID collisions and undoes from either workspace', async () => {
+  localStorage.setItem(otherKey, original);
+  const user = setupMove();
+  await user.click(button('Focus subtree Paper'));
+  await sendPaper(user);
+  expect(titles()).toEqual(['Meeting', 'Read']);
+  const moved = JSON.parse(localStorage.getItem(otherKey)!).nodes;
+  expect(moved.slice(0, 2)).toEqual(JSON.parse(original).nodes);
+  expect(moved[2].id).not.toBe('a');
+  expect(moved[2].tool).toBe('Zotero');
+  expect(moved[2].children[0]).toMatchObject({ title: 'Draft', done: true, metadata: { note: 'Keep' } });
+  expect(moved[2].children[0].id).not.toBe('b');
+  await user.click(button('Open'));
+  expect(titles()).toEqual(['Paper', 'Meeting', 'Paper', 'Draft']);
+  expect(screen.getByRole('treeitem', { selected: true }).getAttribute('data-row-id')).toBe(moved[2].id);
+  await user.click(button('Undo'));
+  expect(localStorage.getItem(otherKey)).toBe(original);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+  await user.click(button('Switch to Main'));
+  expect(titles()).toEqual(['Paper', 'Draft']);
+  await user.click(button('Redo'));
+  expect(titles()).toEqual(['Meeting', 'Read']);
+  await user.click(button('Undo'));
+  expect(localStorage.getItem(otherKey)).toBe(original);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+});
+
+it('moves a selection in document order once per subtree and protects newer edits', async () => {
+  const user = setupMove();
+  const row = (name: string) => screen.getByRole('treeitem', { name });
+  fireEvent.click(row('Read'));
+  fireEvent.click(row('Paper'), { ctrlKey: true });
+  fireEvent.click(row('Draft'), { ctrlKey: true });
+  dragTo('other');
+  expect(titles()).toEqual(['Meeting']);
+  await user.click(button('Undo move'));
+  expect(titles()).toEqual(['Paper', 'Draft', 'Meeting', 'Read']);
+  await user.click(button('Redo'));
+  await user.click(button('Switch to Courses'));
+  expect(titles()).toEqual(['Paper', 'Draft', 'Read']);
+  await user.click(screen.getByDisplayValue('Draft'));
+  await user.keyboard(' changed{Escape}');
+  await user.click(button('Switch to Main'));
+  await user.click(button('Undo'));
+  expect(screen.getByRole('alert').textContent).toContain('newer changes');
+  expect(titles()).toEqual(['Meeting']);
+  expect(localStorage.getItem(otherKey)).toContain('Draft changed');
+  await user.click(button('Switch to Courses'));
+  await user.click(button('Undo'));
+  await user.click(button('Undo'));
+  expect(titles()).toEqual([]);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+});
+
+it('leaves both trees intact if either save fails or the destination cannot be read', async () => {
+  localStorage.setItem(otherKey, original);
+  const user = setupMove();
+  const write = Storage.prototype.setItem;
+  for (const failingKey of [otherKey, STORAGE_KEY]) {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function(this: Storage, key, value) {
+      if (key === failingKey) throw new Error('quota');
+      write.call(this, key, value);
+    });
+    await sendPaper(user);
+    expect(screen.getByRole('alert').textContent).toContain('Could not move');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+    expect(localStorage.getItem(otherKey)).toBe(original);
+    spy.mockRestore();
+  }
+  localStorage.setItem(otherKey, 'broken');
+  await sendPaper(user);
+  expect(localStorage.getItem(otherKey)).toBe('broken');
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+  expect((button('Undo') as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('drops onto + to create a uniquely named workspace without a form, and cancels safely', async () => {
+  const user = userEvent.setup();
+  localStorage.setItem(STORAGE_KEY, nested);
+  localStorage.setItem(WORKSPACES_KEY, JSON.stringify({ active: 'main', spaces: [{ id: 'main', name: 'Paper' }] }));
+  render(<App />);
+  dragTo('new', true);
+  expect(loadWorkspaces(localStorage).spaces).toHaveLength(1);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+  dragTo('new');
+  expect(loadWorkspaces(localStorage).spaces.map(space => space.name)).toEqual(['Paper', 'Paper (2)']);
+  expect(titles()).toEqual(['Meeting', 'Read']);
+  await user.click(button('Open'));
+  expect(titles()).toEqual(['Paper', 'Draft']);
+  await user.click(button('Undo'));
+  expect(titles()).toEqual([]);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+});
+
+it('keeps a same-workspace drop inert and rolls back creating a workspace when the move fails', () => {
+  setupMove();
+  dragTo('main');
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+  const write = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function(this: Storage, key, value) {
+    if (key === STORAGE_KEY) throw new Error('quota');
+    write.call(this, key, value);
+  });
+  dragTo('new');
+  expect(screen.getByRole('alert').textContent).toContain('Could not move');
+  expect(loadWorkspaces(localStorage).spaces).toHaveLength(2);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+});

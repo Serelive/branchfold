@@ -314,3 +314,18 @@ header { flex-wrap: wrap; }
 .space-panel input { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--input); font: inherit; }
 .space-panel p { margin: 6px 0; line-height: 1.5; }
 .space-panel [role=alert] { color: var(--danger); }
+
+.space-strip { position: sticky; top: 0; z-index: 8; display: flex; gap: 5px; padding: 8px 3px; margin: 0 -3px 4px; background: var(--page); align-items: center; }
+.space-tabs { display: flex; gap: 5px; padding: 4px; margin: -4px; overflow-x: auto; scrollbar-width: thin; }
+.space-strip.single { position: fixed; left: 50%; transform: translateX(-50%); max-width: 100%; padding: 10px; border-radius: 0 0 12px 12px; box-shadow: 0 3px 12px #0002; }
+.space-strip button { max-width: 18em; flex: none; overflow: hidden; text-overflow: ellipsis; border-color: transparent; border-radius: 9px; font-weight: 500; }
+.space-strip button[aria-current] { background: var(--surface); border-color: var(--border); font-weight: 700; }
+.space-strip ~ .workspace .node { scroll-margin-top: 58px; }
+.space-new { font-size: 13px; padding: 8px 12px; white-space: nowrap; border-radius: 9px; color: var(--accent); }
+.space-strip.receiving button:not([aria-current]), .space-new { border: 1px dashed var(--selected-edge); }
+.space-strip.receiving .drop-space { background: var(--accent); color: var(--surface); }
+.move-feedback { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 18; display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 24px); background: var(--surface); color: var(--text); border: 1px solid var(--selected-edge); border-radius: 12px; padding: 8px 10px 8px 16px; box-shadow: 0 8px 30px #0002; font-size: 14px; }
+.move-feedback span { min-width: 0; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+.move-feedback button { padding: 6px 8px; }
+.move-feedback button:last-child { border-color: transparent; }
+.move-feedback[role=alert] { border-color: var(--warning-border); color: var(--warning-text); background: var(--warning); }

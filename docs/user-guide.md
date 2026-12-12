@@ -6,6 +6,12 @@ Open **Workspace** in the upper right. Your existing tree is in **Main**. Use **
 
 Each workspace has its own tasks and tool list. Switching preserves your selection, focused subtree, folds, display options, and undo history until you reload the page. Theme and language apply across workspaces. Switching cancels a pending cut, so pasting in another workspace copies the tasks and keeps the originals.
 
+**Drag a task by its left handle onto a workspace name above the tree.** Drop it to move the whole subtree to the end of that workspace as a root. To move several tasks together, select them first and drag any selected handle. Hold near either edge of the name list to scroll through more workspaces. Escape cancels the drag.
+
+Drop on **+ New workspace** to create one using the first moved task’s title. This target appears while dragging, even with just one workspace. **Open** jumps to the moved tasks. **Undo move** returns them to their original positions and leaves the new workspace available. You can also undo from either workspace during the same session. Undo newer changes in that workspace first.
+
+Click a workspace name to switch. For a keyboard move, select tasks in navigation mode, press **M**, use Tab or Shift+Tab to reach the destination, then press **Shift+Enter**.
+
 Import and export apply to the active workspace. Back up each tree separately. **Delete workspace** permanently removes the current workspace and its tasks after confirmation. You always keep at least one workspace.
 
 In VS Code, open a separate Markdown file for each area and switch between editor tabs.
@@ -99,7 +105,7 @@ Ctrl/Cmd+X starts a **pending cut**: dashed outlines mark the source subtrees, w
 
 Pending cuts belong to the current editor session. Pasting into another application or another Branchfold window copies the clipboard content; it cannot delete the source in this window. The source remains marked until cancelled. Repeated pastes after a completed move create copies. When a browser supplies only plain text, matching the pending Markdown identifies the move; cancel the pending cut first if you want that same text pasted as a copy.
 
-Text fields retain native text clipboard and undo. Clipboard Markdown also works with other editors; external checklist Markdown can be pasted up to 2 MB. Row actions and dragging operate on the active cell, while copy/cut operate on the selection. Dropping A inside B makes A the **first child** of B.
+Text fields retain native text clipboard and undo. Clipboard Markdown also works with other editors; external checklist Markdown can be pasted up to 2 MB. Row actions and dragging within a tree operate on the active cell. Copy, cut, and dragging to a workspace use the selection. Dropping A inside B makes A the **first child** of B.
 
 ## Child creation shortcuts
 
