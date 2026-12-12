@@ -1,9 +1,39 @@
 import { parseForest, serializeForest, type Forest } from './tree';
+
 export const STORAGE_KEY = 'branchfold.tree.v1';
-export function loadForest(storage: Pick<Storage, 'getItem'>): Forest {
-  const raw = storage.getItem(STORAGE_KEY);
+export const WORKSPACES_KEY = 'branchfold.workspaces.v1';
+export type Workspaces = { active: string; spaces: { id: string; name: string }[] };
+
+// The original tree and tool list stay at their existing keys, even after a rename.
+export function workspaceKey(key: string, id = 'main') {
+  return id === 'main' ? key : `${key}:${id}`;
+}
+
+export function loadForest(storage: Pick<Storage, 'getItem'>, id?: string): Forest {
+  const raw = storage.getItem(workspaceKey(STORAGE_KEY, id));
   return raw === null ? [] : parseForest(raw);
 }
-export function saveForest(storage: Pick<Storage, 'setItem'>, forest: Forest): void {
-  storage.setItem(STORAGE_KEY, serializeForest(forest));
+export function saveForest(storage: Pick<Storage, 'setItem'>, forest: Forest, id?: string): void {
+  storage.setItem(workspaceKey(STORAGE_KEY, id), serializeForest(forest));
+}
+
+export const nameKey = (name: string) => name.trim().normalize().toLowerCase();
+
+export function loadWorkspaces(storage: Pick<Storage, 'getItem'>): Workspaces {
+  const raw = storage.getItem(WORKSPACES_KEY);
+  if (raw === null) return { active: 'main', spaces: [{ id: 'main', name: 'Main' }] };
+  const index: Workspaces = JSON.parse(raw);
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  if (!Array.isArray(index?.spaces)) throw new Error('Invalid workspace list.');
+  for (const space of index.spaces) {
+    if (typeof space?.id !== 'string' || !space.id || ids.has(space.id) ||
+        typeof space.name !== 'string' || !space.name.trim() || names.has(nameKey(space.name))) {
+      throw new Error('Invalid workspace entry.');
+    }
+    ids.add(space.id);
+    names.add(nameKey(space.name));
+  }
+  if (!ids.has(index.active)) throw new Error('Unknown workspace.');
+  return index;
 }

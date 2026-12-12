@@ -24,7 +24,7 @@ Then run:
 python3 tests/browser_regression.py
 ```
 
-Run `python3 tests/browser_markdown.py` against the same test servers for Markdown import/edit/export, append/replace, focus, and original-file preservation checks. To exercise the actual VS Code save and undo path after `npm run build:extension`:
+Run `python3 tests/browser_markdown.py` against the same test servers for Markdown import/edit/export, append/replace, focus, original-file preservation, workspace switching, and cross-workspace clipboard checks. To exercise the actual VS Code save and undo path after `npm run build:extension`:
 
 ```sh
 code --extensionDevelopmentPath="$PWD/extension" \

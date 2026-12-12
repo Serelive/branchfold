@@ -297,3 +297,20 @@ button:focus:not(:focus-visible) { outline: none; }
 .node[role=treeitem].pre-cut { outline: 2px dashed var(--text); outline-offset: -3px; }
 
 .node.pre-cut:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+
+/* Local workspaces share the header without adding controls to the outline. */
+header { flex-wrap: wrap; }
+.space-switcher { position: relative; max-width: 100%; margin-left: auto; }
+.space-trigger { display: flex; align-items: center; gap: 10px; max-width: 100%; border-radius: 18px; }
+.space-trigger span { color: var(--muted); font-size: 12px; }
+.space-trigger strong { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
+.space-trigger[aria-expanded=true], .space-list button[aria-current] { background: var(--control-active); border-color: var(--selected-edge); }
+.space-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 15; width: min(310px, 100vw - 56px); padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px #0002; font-size: 14px; overflow-wrap: anywhere; }
+.space-list { display: grid; gap: 4px; max-height: 36vh; overflow-y: auto; padding: 4px; margin: -4px; }
+.space-list button { display: flex; justify-content: space-between; gap: 8px; text-align: left; white-space: normal; border-color: transparent; }
+.space-add { width: 100%; margin-top: 8px; text-align: left; }
+.space-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.space-actions button { font-size: 12px; padding: 7px 8px; }
+.space-panel input { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--input); font: inherit; }
+.space-panel p { margin: 6px 0; line-height: 1.5; }
+.space-panel [role=alert] { color: var(--danger); }

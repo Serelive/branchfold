@@ -1,5 +1,13 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'Workspace': '工作区', 'Workspaces': '工作区列表', 'Workspace name': '工作区名称',
+  '+ New workspace': '+ 新建工作区', 'New workspace': '新建工作区', 'Create workspace': '创建工作区',
+  'Rename workspace': '重命名工作区', 'Rename': '重命名', 'Delete workspace': '删除工作区',
+  'Delete permanently': '永久删除',
+  'Permanently delete “{name}” and all its tasks? Export a backup first if needed.': '确定永久删除“{name}”及其所有任务吗？如需保留，请先导出备份。',
+  'A workspace with this name already exists.': '此工作区名称已被使用。',
+  'Workspace changes could not be saved. Export your tasks before reloading.': '工作区更改未能保存。请先导出任务，再重新加载页面。',
+  'The workspace list could not be opened. Check browser storage before reloading. Your tasks have not been changed.': '无法打开工作区列表。请检查浏览器存储后重新加载。任务未被更改。',
 
   'Cut cancelled.': '已取消剪切。',
   'Subtrees ready to move. Paste at the destination; Escape cancels.': '子树已准备移动。在目标位置粘贴；Escape 取消。',

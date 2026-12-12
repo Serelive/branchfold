@@ -1,5 +1,15 @@
 # Using Branchfold
 
+## Browser workspaces
+
+Open **Workspace** in the upper right. Your existing tree is in **Main**. Use **Rename workspace** to give it a name such as Research. Choose **+ New workspace**, enter a name such as Courses or Chores, and press Enter to start an empty tree. Pick a name in the same menu to switch back. The browser reopens the last workspace you used.
+
+Each workspace has its own tasks and tool list. Switching preserves your selection, focused subtree, folds, display options, and undo history until you reload the page. Theme and language apply across workspaces. Switching cancels a pending cut, so pasting in another workspace copies the tasks and keeps the originals.
+
+Import and export apply to the active workspace. Back up each tree separately. **Delete workspace** permanently removes the current workspace and its tasks after confirmation. You always keep at least one workspace.
+
+In VS Code, open a separate Markdown file for each area and switch between editor tabs.
+
 ## Import and export task trees
 
 Open **Settings**, then choose **Import Markdown** or **Import JSON** and select a file up to 2 MB. Markdown imports copy checklist tasks and their nesting into the editor, omitting headings, notes, and other unstructured content. The original file stays unchanged. Both formats use the same editor after import.
@@ -71,7 +81,7 @@ Title fields retain native text undo. Composition-confirming keys are guarded fo
 
 ## Saving and recovery
 
-The browser editor saves its working tree in localStorage, whether it was created directly or imported from Markdown or JSON. Use the same browser profile and local URL to return to your tree, and keep one editing tab open at a time. **Export JSON** backs up the full tree, including tasks outside the focused view. Keep exports of important work: clearing browser data removes the stored tree.
+The browser saves each workspace in localStorage. Use the same browser profile and URL to return to your workspaces, and keep one editing tab open at a time. **Export JSON** backs up the active tree, including tasks outside the focused view. Clearing site data removes all local workspaces.
 
 **Import JSON** previews a version 1 backup up to 2 MB before replacing the tree. Undo restores a replaced or deleted tree during the session. Outline history holds up to 100 changes, groups continuous title edits, and resets on reload.
 

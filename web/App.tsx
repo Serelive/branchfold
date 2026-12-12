@@ -6,7 +6,8 @@ import { toolColor, taskTools, toolFields } from './toolAnnotation';
 import ToolEditor from './ToolEditor';
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import { addNode, updateNode, toggleCompletion, serializeForest, parseForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
-import { loadForest, saveForest } from './storage';
+import { loadForest, saveForest, loadWorkspaces, workspaceKey, STORAGE_KEY, WORKSPACES_KEY, type Workspaces } from './storage';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 import NodeControl from './NodeControl';
 import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
 import { appendForest, decodeMarkdown, exportMarkdown, importMarkdown } from './markdown';
@@ -14,11 +15,12 @@ import type { ReactNode } from 'react';
 import { PreferencesProvider, useUI } from './preferences';
 import SettingsPanel from './SettingsPanel';
 
-function download(content: string, format: 'json' | 'md') {
+function download(content: string, format: 'json' | 'md', name: string) {
   const url = URL.createObjectURL(new Blob([content], { type: format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8' }));
   const link = document.createElement('a');
-  link.href = url; link.download = `branchfold-backup.${format}`; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.href = url; link.download = `branchfold-${name.replace(/[\\/:*?"<>|]/g, '-')}.${format}`; link.click();
+  const revoke = URL.revokeObjectURL;
+  setTimeout(() => revoke(url), 1000);
 }
 const flatten = (nodes: Forest) => visibleNodes(nodes, new Set());
 const defaultSelection = (nodes: Forest) => flatten(nodes).find(node => !node.done && !node.children.length)?.id ?? nodes[0]?.id ?? null;
@@ -30,41 +32,96 @@ type Drop = { id: string; position: DropPosition };
 type AppProps = {
   document?: { initialForest: Forest; onChange: (forest: Forest) => void; onExport: (forest: Forest, format: 'json' | 'md') => void; onSave: () => void; status: string; toolbar: ReactNode };
 };
+type Session = {
+  current: Snapshot;
+  past: Snapshot[];
+  future: Snapshot[];
+  display: { directoryGuides: boolean; leafDrawings: boolean; uncheckedBars: boolean; expandedBars: boolean; ancestorTitles: boolean };
+};
+type BrowserSpace = {
+  index: Workspaces;
+  session?: Session;
+  update: (next: Workspaces, session: Session) => boolean;
+};
+
 export default function App(props: AppProps = {}) {
-  return <PreferencesProvider><Editor {...props} /></PreferencesProvider>;
+  return <PreferencesProvider>{props.document ? <Editor {...props} /> : <BrowserEditor />}</PreferencesProvider>;
 }
-function Editor({ document: host }: AppProps) {
+
+function BrowserEditor() {
   const { t } = useUI();
+  const [index, setIndex] = useState(() => {
+    try { return loadWorkspaces(localStorage); }
+    catch { return null; }
+  });
+  const sessions = useRef(new Map<string, Session>());
+  if (!index) return <main><p role="alert" className="warning">{t('The workspace list could not be opened. Check browser storage before reloading. Your tasks have not been changed.')}</p></main>;
+
+  const { active, spaces } = index;
+  function update(next: Workspaces, session: Session) {
+    const deleting = !next.spaces.some(space => space.id === active);
+    try {
+      // A stale tab must not remove workspaces created in another tab.
+      if (JSON.stringify(loadWorkspaces(localStorage).spaces) !== JSON.stringify(spaces)) return false;
+      if (deleting && serializeForest(loadForest(localStorage, active)) !== serializeForest(session.current.forest)) return false;
+      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(next));
+      if (deleting) {
+        sessions.current.delete(active);
+        localStorage.removeItem(workspaceKey(STORAGE_KEY, active));
+        localStorage.removeItem(workspaceKey(CATALOG_KEY, active));
+      } else if (active !== next.active) sessions.current.set(active, session);
+      setIndex(next);
+      return true;
+    } catch { return false; }
+  }
+  return <Editor key={active} space={{ index, session: sessions.current.get(active), update }} />;
+}
+
+function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) {
+  const { t } = useUI();
+  const spaceId = space?.index.active;
+  const catalogKey = workspaceKey(CATALOG_KEY, spaceId);
   const [initial] = useState(() => {
-    try { return { nodes: host?.initialForest ?? loadForest(localStorage), error: false }; }
+    try {
+      const nodes = host?.initialForest ?? loadForest(localStorage, spaceId);
+      const session = space?.session;
+      // Only restore selection and undo if the saved tree still matches this tab.
+      const resume = session && serializeForest(session.current.forest) === serializeForest(nodes) ? session : undefined;
+      return { nodes, resume, error: false };
+    }
     catch { return { nodes: [] as Forest, error: true }; }
   });
+  const previous = initial.resume?.current;
   const [forest, setForest] = useState(initial.nodes);
-  const [catalog, setCatalog] = useState(() => loadCatalog(initial.nodes));
-  useEffect(() => { try { localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); } catch { /* Session choices remain usable. */ } }, [catalog]);
+  const [catalog, setCatalog] = useState(() => loadCatalog(initial.nodes, catalogKey));
+  useEffect(() => {
+    if (initial.error) return;
+    try { localStorage.setItem(catalogKey, JSON.stringify(catalog)); } catch { /* Session choices remain usable. */ }
+  }, [catalog, catalogKey, initial.error]);
   const toolOptions = rankedTools(catalog, forest);
-  const [directoryGuides, setDirectoryGuides] = useState(true);
-  const [leafDrawings, setLeafDrawings] = useState(true);
-  const [uncheckedBars, setUncheckedBars] = useState(false);
-  const [expandedBars, setExpandedBars] = useState(true);
-  const [ancestorTitles, setAncestorTitles] = useState(true);
+  const display = initial.resume?.display;
+  const [directoryGuides, setDirectoryGuides] = useState(display?.directoryGuides ?? true);
+  const [leafDrawings, setLeafDrawings] = useState(display?.leafDrawings ?? true);
+  const [uncheckedBars, setUncheckedBars] = useState(display?.uncheckedBars ?? false);
+  const [expandedBars, setExpandedBars] = useState(display?.expandedBars ?? true);
+  const [ancestorTitles, setAncestorTitles] = useState(display?.ancestorTitles ?? true);
   const [completionPreview, setCompletionPreview] = useState<string | null>(null);
-  const [past, setPast] = useState<Snapshot[]>([]);
-  const [future, setFuture] = useState<Snapshot[]>([]);
+  const [past, setPast] = useState<Snapshot[]>(initial.resume?.past ?? []);
+  const [future, setFuture] = useState<Snapshot[]>(initial.resume?.future ?? []);
   const [saveError, setSaveError] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(() => defaultSelection(initial.nodes));
+  const [selectedId, setSelectedId] = useState<string | null>(() => previous ? previous.selectedId : defaultSelection(initial.nodes));
   const [pendingCut, setPendingCut] = useState<{ token: string; text: string; ids: Set<string> } | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(defaultSelection(initial.nodes) ? [defaultSelection(initial.nodes)!] : []));
-  const [selectionAnchor, setSelectionAnchor] = useState<string | null>(() => defaultSelection(initial.nodes));
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => previous?.selectedIds ?? new Set(selectedId ? [selectedId] : []));
+  const [selectionAnchor, setSelectionAnchor] = useState<string | null>(() => previous ? previous.selectionAnchor : selectedId);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [viewRootId, setViewRootId] = useState<string | null>(null);
+  const [viewRootId, setViewRootId] = useState<string | null>(previous?.viewRootId ?? null);
   const toolAnchor = useRef<HTMLButtonElement | null>(null);
   const [toolId, setToolId] = useState<string | null>(null);
   const [actionsId, setActionsId] = useState<string | null>(null);
   const suppressControlClick = useRef<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => completedBranches(initial.nodes));
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => previous?.collapsed ?? completedBranches(initial.nodes));
   const [focusRequest, setFocusRequest] = useState<{ id: string; edit: boolean } | null>(null);
   const [movedId, setMovedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -119,7 +176,7 @@ function Editor({ document: host }: AppProps) {
   function save(next: Forest) {
     setForest(next);
     if (host) { host.onChange(next); return; }
-    try { saveForest(localStorage, next); setSaveError(false); }
+    try { saveForest(localStorage, next, spaceId); setSaveError(false); }
     catch { setSaveError(true); }
   }
   function change(next: Forest, editId: string | null = null) {
@@ -221,7 +278,8 @@ function Editor({ document: host }: AppProps) {
   function exportTree(format: 'json' | 'md') {
     try {
       if (host) host.onExport(forest, format);
-      else download(format === 'json' ? serializeForest(forest) : exportMarkdown(forest), format);
+      else download(format === 'json' ? serializeForest(forest) : exportMarkdown(forest), format,
+        space?.index.spaces.find(item => item.id === spaceId)?.name ?? 'backup');
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Export failed.'); }
   }
   async function readBackup(file: File, format: 'json' | 'md') {
@@ -235,8 +293,7 @@ function Editor({ document: host }: AppProps) {
       if (version === importVersion.current) setImportError(error instanceof Error ? error.message : 'Could not read backup.');
     }
   }
-  // Firefox dispatches row-focused clipboard events on body rather than the row.
-  // Listen on the document and scope handling to the actual focused editor.
+  // Firefox can dispatch clipboard events on the body or the last selection container.
   useEffect(() => {
     const copy = (event: ClipboardEvent) => clipboard(event, 'copy');
     const cut = (event: ClipboardEvent) => clipboard(event, 'cut');
@@ -251,7 +308,9 @@ function Editor({ document: host }: AppProps) {
     };
   });
   function clipboard(event: ClipboardEvent, operation: 'copy' | 'cut' | 'paste') {
-    const target = (event.target === document.body ? document.activeElement : event.target) as HTMLElement | null;
+    const origin = event.target as HTMLElement | null;
+    if (document.activeElement?.closest('.space-switcher')) return;
+    const target = editor.current?.contains(origin) ? origin : document.activeElement;
     if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolId || pendingDelete || pendingImport !== null ||
         !editor.current?.contains(target) || target.closest('input, textarea, select, [contenteditable="true"], .settings-panel')) return;
     const id = target.closest<HTMLElement>('[data-row-id]')?.dataset.rowId ?? selectedId;
@@ -514,7 +573,14 @@ function Editor({ document: host }: AppProps) {
   }
 
   return <main className="outline-editor" onKeyDown={keyboard}>
-    <header><div className="brand">⤷ Branchfold <span lang="zh">丛序</span></div><span className="badge">{t("LOCAL PROTOTYPE")}</span></header>
+    <header><div className="brand">⤷ Branchfold <span lang="zh">丛序</span></div>
+      {space ? <WorkspaceSwitcher index={space.index} canDelete={!initial.error && !saveError}
+        onUpdate={next => !saveError && space.update(next, {
+          current: snapshot(), past, future,
+          display: { directoryGuides, leafDrawings, uncheckedBars, expandedBars, ancestorTitles },
+        })} />
+        : <span className="badge">{t("LOCAL PROTOTYPE")}</span>}
+    </header>
     {toolId && toolAnchor.current && <ToolEditor key={toolId} anchor={toolAnchor.current} initial={taskTools(findNode(forest, toolId) ?? {})} options={toolOptions} onCreate={name => setCatalog(current => mergeCatalog(current, [name]))}
       onClose={(restoreFocus = true) => { setToolId(null); if (restoreFocus) toolAnchor.current?.focus(); }}
       onSave={tools => { change(updateNode(forest, toolId, node => { const { tool: previous, tools: previousTools, ...rest } = node; return { ...rest, ...toolFields(tools) }; })); setToolId(null); focus(toolId); }} />}

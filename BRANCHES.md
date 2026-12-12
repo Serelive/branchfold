@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b2 — deadline system retired and first/last-child shortcuts implemented; validated 108 tests and native Firefox shortcuts.
+Current focus: b3 — independent browser workspaces. Next, try switching between real plans and backing up each tree separately.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -52,3 +52,8 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
 - [x] b2: refine deadline artwork with muted outlined flames, theme-aware colors, and badge-style dates; verify light/dark Firefox layout and both builds
 
 - [x] b2: retire deadline UI and metadata behavior; add first/last-child shortcuts in editing and navigation
+
+- [x] b3: add [independent browser workspaces](docs/shared-editor.md#browser-workspaces)
+  - [x] Keep existing data in Main and support creation, switching, renaming, and confirmed deletion
+  - [x] Isolate tasks, tool lists, history, view state, imports, and exports
+  - [x] Verify 114 automated tests, both builds, Firefox workspace and clipboard interactions, and VS Code document integration

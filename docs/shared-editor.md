@@ -8,7 +8,13 @@ Import copies checklist tasks, their first-paragraph labels, completion, order, 
 
 Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Recognized tool annotations are emitted separately. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
 
-The browser imports once into an independent tree stored locally. Export downloads a new file. Importing establishes no live connection to the original source.
+The browser imports into the active workspace. Export downloads that workspace’s whole tree as a new file, with the workspace name in the filename. Importing establishes no live connection to the original source.
+
+## Browser workspaces
+
+The [workspace switcher](../web/WorkspaceSwitcher.tsx) manages a local list of names, stable IDs, and the last active ID. The [storage adapter](../web/storage.ts) reads the original browser tree and tool list as **Main** at their existing keys. New workspaces use ID-specific keys. Renaming changes only the list. Markdown and version-1 JSON remain single-tree formats.
+
+The browser mounts one editor at a time. Switching saves the current selection, focus, folds, display choices, and undo/redo history in memory. Returning restores them if the stored tree still matches. Reload clears this session state. Pending cuts and import previews end on switching. Failed task saves keep the editor open for export. An unreadable tree pauses editing in that workspace while the others remain accessible. VS Code continues to use one document per editor.
 
 ## Suggested tools
 
