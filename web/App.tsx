@@ -18,7 +18,7 @@ import EditorIcon from './EditorIcon';
 import ShortcutGuide from './ShortcutGuide';
 import SettingsPanel from './SettingsPanel';
 import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
-import { localDay, placeInQueue, queueDate, type QueueEntry, type QueueTarget } from './queue';
+import { localDay, placeInQueue, queueDate, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
 
 function download(content: string, format: 'json' | 'md', name: string) {
   const url = URL.createObjectURL(new Blob([content], { type: format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8' }));
@@ -256,6 +256,12 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const items = entry ? [entry] : selectedRoots(forest, selectedIds).map(node => ({ node, source: queue.active }));
     const changes = placeInQueue(items, target ? queue.groups.get(target.day) ?? [] : [], target);
     if (target && foldedDays.has(target.day)) toggleDay(target.day);
+    applyQueueChanges(changes);
+  }
+  function completeQueuedTask({ source, node }: QueueEntry) {
+    applyQueueChanges(new Map([[source, toggleCompletion(source.forest, node.id)]]));
+  }
+  function applyQueueChanges(changes: QueueChanges) {
     if (!changes.size) return;
     if (changes.size === 1 && changes.has(queue.active)) {
       change(changes.get(queue.active)!);
@@ -859,9 +865,9 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       </section>
       {queueOpen && <TimeQueue {...queue} view={queueView} drop={queueDrop} dragging={queueDrag}
         foldedDays={foldedDays} onToggleDay={toggleDay}
-        selected={selectedIds} onArrange={arrangeQueue} onReveal={revealTask} leafDrawings={leafDrawings}
+        selected={selectedIds} onArrange={arrangeQueue} onComplete={completeQueuedTask} onReveal={revealTask} leafDrawings={leafDrawings}
         onPointerDown={(event, item) => pointerDown(event, item.node.id, item)}
-        onPointerMove={event => pointerMove(event)} onPointerUp={pointerUp} onCancel={endDrag}
+        onPointerMove={pointerMove} onPointerUp={pointerUp} onCancel={endDrag}
         ignoreClick={id => suppressControlClick.current === id} />}
       </div>
       <footer>

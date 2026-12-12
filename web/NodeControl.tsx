@@ -1,10 +1,14 @@
 import { useUI } from './preferences';
-import { useEffect, useRef, type PointerEvent, type PointerEventHandler } from 'react';
+import { useEffect, useRef, type PointerEvent, type PointerEventHandler, type KeyboardEventHandler } from 'react';
 
 const leafOutline = 'M4 9 C5 3 10 5 15 2 C16 9 13 15 8 13 C6 12 5 10 4 9 Z';
 const leafStalk = 'M1 9 H4';
 
 type Props = {
+  className?: string;
+  label?: string;
+  hint?: string;
+  onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
   expansionMarker?: boolean;
   instantMarker?: boolean;
   title: string;
@@ -14,15 +18,16 @@ type Props = {
   hasChildren: boolean;
   setExpanded: (expanded: boolean) => void;
   toggleDone: () => void;
-  ignoreClick: () => boolean;
-  onPointerDown: PointerEventHandler<HTMLButtonElement>;
-  onPointerMove: (event: PointerEvent<HTMLButtonElement>, forceDrag?: boolean) => void;
-  onPointerUp: PointerEventHandler<HTMLButtonElement>;
-  onPointerCancel: PointerEventHandler<HTMLButtonElement>;
-  onLostPointerCapture: PointerEventHandler<HTMLButtonElement>;
+  ignoreClick?: () => boolean;
+  onPointerDown?: PointerEventHandler<HTMLButtonElement>;
+  onPointerMove?: (event: PointerEvent<HTMLButtonElement>, forceDrag?: boolean) => void;
+  onPointerUp?: PointerEventHandler<HTMLButtonElement>;
+  onPointerCancel?: PointerEventHandler<HTMLButtonElement>;
+  onLostPointerCapture?: PointerEventHandler<HTMLButtonElement>;
 };
 
-export default function NodeControl({ expansionMarker = false, instantMarker = false, title, displayDone, onPreview, expanded, hasChildren, setExpanded, toggleDone, ignoreClick, ...pointerHandlers }: Props) {
+export default function NodeControl({ className = 'drag-handle node-control', label, hint, onKeyDown,
+  expansionMarker = false, instantMarker = false, title, displayDone, onPreview, expanded, hasChildren, setExpanded, toggleDone, ignoreClick, ...pointerHandlers }: Props) {
   const { t } = useUI();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -39,17 +44,17 @@ export default function NodeControl({ expansionMarker = false, instantMarker = f
     window.addEventListener('keydown', keyDown);
     return () => { clearPress(); previewCallback.current(false); window.removeEventListener('blur', cancel); window.removeEventListener('keydown', keyDown); };
   }, []);
-  return <button className="drag-handle node-control" aria-label={t('Node control {title}', { title })}
+  return <button className={className} onKeyDown={onKeyDown} aria-label={label ?? t('Node control {title}', { title })}
     aria-pressed={displayDone} aria-expanded={hasChildren ? expanded : undefined}
-    title={t('{click} · Long-press: preview completion · Release: confirm · Drag: move', { click: t(hasChildren ? 'Click: expand/collapse' : 'Click: complete/reopen') })}
+    title={hint ?? t('{click} · Long-press: preview completion · Release: confirm · Drag: move', { click: t(hasChildren ? 'Click: expand/collapse' : 'Click: complete/reopen') })}
     onPointerDown={event => {
       if (event.button !== 0 || event.isPrimary === false) return;
       clearPress(); cancelPreview(); held.current = false;
       position.current = { x: event.clientX, y: event.clientY };
-      pointerHandlers.onPointerDown(event);
+      pointerHandlers.onPointerDown?.(event);
       timer.current = setTimeout(() => {
         timer.current = null;
-        if (ignoreClick()) return;
+        if (ignoreClick?.()) return;
         held.current = true;
         pending.current = true;
         previewCallback.current(true);
@@ -59,22 +64,31 @@ export default function NodeControl({ expansionMarker = false, instantMarker = f
       const moved = event.clientX !== position.current.x || event.clientY !== position.current.y;
       position.current = { x: event.clientX, y: event.clientY };
       const dragFromHold = pending.current && moved;
+      if (!pointerHandlers.onPointerMove && moved && (timer.current !== null || pending.current)) {
+        clearPress(); cancelPreview(); held.current = true;
+        return;
+      }
       if (dragFromHold) cancelPreview();
-      pointerHandlers.onPointerMove(event, dragFromHold);
-      if (ignoreClick()) clearPress();
+      pointerHandlers.onPointerMove?.(event, dragFromHold);
+      if (ignoreClick?.()) clearPress();
     }}
     onPointerUp={event => {
       clearPress();
       const commit = pending.current;
       cancelPreview();
-      pointerHandlers.onPointerUp(event);
+      pointerHandlers.onPointerUp?.(event);
       if (commit) toggleDone();
     }}
-    onPointerCancel={event => { clearPress(); cancelPreview(); held.current = true; pointerHandlers.onPointerCancel(event); }}
-    onLostPointerCapture={event => { clearPress(); cancelPreview(); pointerHandlers.onLostPointerCapture(event); }}
+    onPointerLeave={() => {
+      if (!pointerHandlers.onPointerDown && (timer.current !== null || pending.current)) {
+        clearPress(); cancelPreview(); held.current = true;
+      }
+    }}
+    onPointerCancel={event => { clearPress(); cancelPreview(); held.current = true; pointerHandlers.onPointerCancel?.(event); }}
+    onLostPointerCapture={event => { clearPress(); cancelPreview(); pointerHandlers.onLostPointerCapture?.(event); }}
     onContextMenu={event => event.preventDefault()}
     onClick={event => {
-      if (event.detail !== 0 && (held.current || ignoreClick())) return;
+      if (event.detail !== 0 && (held.current || ignoreClick?.())) return;
       if (hasChildren) setExpanded(!expanded);
       else toggleDone();
     }}>
@@ -82,7 +96,7 @@ export default function NodeControl({ expansionMarker = false, instantMarker = f
   </button>;
 }
 
-export function TaskAnchor({ hasChildren, expanded, displayDone, expansionMarker, instantMarker }:
+function TaskAnchor({ hasChildren, expanded, displayDone, expansionMarker, instantMarker }:
   Pick<Props, 'hasChildren' | 'expanded' | 'displayDone' | 'expansionMarker' | 'instantMarker'>) {
   return (
     <span className={`task-anchor ${hasChildren ? 'parent' : ''} ${!expanded ? 'folded' : ''} ${(displayDone) ? 'checked' : ''}`} aria-hidden="true">

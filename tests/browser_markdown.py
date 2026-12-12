@@ -257,6 +257,29 @@ assert queued(second)==['Workshop'] and queued(first)==['Review','Shopping']
 click('[aria-label="Move Workshop in queue"]')
 assert queued(second)==['Workshop','Slides','Rehearsal']
 (ARTIFACTS/'queue.png').write_bytes(base64.b64decode(req('/screenshot')))
+# A queue leaf changes its source, even across workspaces with matching IDs.
+click('[aria-label="Move Shopping in queue"]')
+assert js('return JSON.parse(localStorage.getItem("branchfold.tree.v1:other")).nodes[0].done')
+assert not stored()[1]['done']
+click('[aria-label="Move Shopping in queue"]')
+assert not js('return JSON.parse(localStorage.getItem("branchfold.tree.v1:other")).nodes[0].done')
+branch_handle = js('return document.querySelector(".queue-handle[aria-expanded]")')
+def hold_branch():
+ pointer_actions([{'type':'pointerMove','origin':branch_handle,'x':0,'y':0,'duration':0},
+                  {'type':'pointerDown','button':0}, {'type':'pause','duration':600}])
+ wait('document.querySelectorAll(".queue-done").length === 3')
+hold_branch()
+assert not stored()[0]['done']
+pointer_actions([{'type':'pointerMove','duration':100,'origin':'pointer','x':8,'y':0}, {'type':'pointerUp','button':0}])
+assert not stored()[0]['done'] and not js('return document.querySelector(".queue-done")')
+hold_branch()
+pointer_actions([{'type':'pointerUp','button':0}])
+assert stored()[0]['done'] and all(child['done'] for child in stored()[0]['children'])
+keys('\ue00d')
+assert not stored()[0]['done'] and all(child['done'] for child in stored()[0]['children'])
+click('[aria-label="Subtask control Slides"]')
+assert not stored()[0]['children'][0]['done']
+print('PASS: queue click, long press, drag cancellation, Space and nested completion')
 click('[aria-label="Show Shopping in task tree"]')
 wait('document.activeElement.getAttribute("aria-label")==="Shopping"')
 assert queued(first)==['Review','Shopping']

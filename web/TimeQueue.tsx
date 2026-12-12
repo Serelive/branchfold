@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { groupByDay, localDay, offsetDay, validDay, type QueueEntry, type QueueSource, type QueueTarget } from './queue';
 import { loadForest, type Workspaces } from './storage';
 import { useUI } from './preferences';
-import type { Forest } from './tree';
-import { TaskAnchor } from './NodeControl';
+import { visibleNodes, type Forest, type TaskNode } from './tree';
+import NodeControl from './NodeControl';
 import EditorIcon from './EditorIcon';
 import './queue.css';
 
@@ -56,10 +56,11 @@ type Props = ReturnType<typeof useQueue> & {
   leafDrawings: boolean;
   foldedDays: Set<string>;
   onToggleDay: (day: string) => void;
+  onComplete: (entry: QueueEntry) => void;
   onArrange: (target?: QueueTarget, item?: QueueEntry) => void;
   onReveal: (id: string, workspace?: string) => void;
   onPointerDown: (event: PointerEvent, item: QueueEntry) => void;
-  onPointerMove: (event: PointerEvent) => void;
+  onPointerMove: (event: PointerEvent, forceDrag?: boolean) => void;
   onPointerUp: (event: PointerEvent) => void;
   onCancel: () => void;
   ignoreClick: (id: string) => boolean;
@@ -68,11 +69,14 @@ type Props = ReturnType<typeof useQueue> & {
 const span = 42;
 
 export default function TimeQueue({ active, groups, unavailable, view, drop, dragging, selected, leafDrawings, foldedDays, onToggleDay,
-  onArrange, onReveal, onPointerDown, onPointerMove, onPointerUp, onCancel, ignoreClick }: Props) {
+  onArrange, onComplete, onReveal, onPointerDown, onPointerMove, onPointerUp, onCancel, ignoreClick }: Props) {
   const { t, chinese } = useUI();
   const [today, setToday] = useState(() => localDay());
   const [start, setStart] = useState(view.current.start);
   const [expanded, setExpanded] = useState(new Set<string>());
+  const [preview, setPreview] = useState<TaskNode | null>(null);
+  // A descendant can appear under a branch and on its own date.
+  const checking = useMemo(() => new Set(preview && !preview.done ? visibleNodes([preview], new Set()) : []), [preview]);
   const list = useRef<HTMLDivElement>(null);
   const format = useMemo(() => new Intl.DateTimeFormat(chinese ? 'zh-CN' : 'en-US',
     { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }), [chinese]);
@@ -121,31 +125,38 @@ export default function TimeQueue({ active, groups, unavailable, view, drop, dra
     if (slot === position) marker = 'drop-before';
     if (slot === siblings.length && position === slot - 1) marker = 'drop-after';
     const reveal = () => onReveal(node.id, source.id);
-    const activate = () => node.children.length ? toggle(path) : reveal();
+    const done = preview === node ? !node.done : node.done || checking.has(node);
+    const click = t(node.children.length ? 'Click: expand/collapse' : 'Click: complete/reopen');
     return <li key={key} data-queue-index={position} className={marker}>
       <div className={`queue-item ${source === active && selected.has(node.id) ? 'current' : ''} ${dragging?.node === node ? 'dragging' : ''}`}>
-        <button className={nested ? 'queue-child' : 'queue-handle drag-handle'}
-          aria-label={t(nested ? 'View {title}' : 'Move {title} in queue', { title: label })}
-          title={t(nested ? 'Show in task tree' : 'Drag to move · Ctrl + ↑ / ↓ to reorder')}
-          aria-expanded={node.children.length ? open : undefined}
+        <NodeControl className={nested ? 'queue-child' : 'queue-handle drag-handle'} title={label}
+          label={t(nested ? 'Subtask control {title}' : 'Move {title} in queue', { title: label })}
+          hint={t('{click} · Hold or press Space to complete/reopen', { click }) +
+            (nested ? '' : ' · ' + t('Drag to move · Ctrl + ↑ / ↓ to reorder'))}
+          expanded={open} hasChildren={!!node.children.length} setExpanded={() => toggle(path)}
+          displayDone={done} expansionMarker={done} toggleDone={() => onComplete(item)}
+          onPreview={show => setPreview(current => show ? node : current === node ? null : current)}
+          ignoreClick={nested ? undefined : () => ignoreClick(node.id)}
           onPointerDown={nested ? undefined : event => onPointerDown(event, item)}
           onPointerMove={nested ? undefined : onPointerMove} onPointerUp={nested ? undefined : onPointerUp}
           onLostPointerCapture={nested ? undefined : onCancel} onPointerCancel={nested ? undefined : onCancel}
-          onClick={event => { if (nested || !event.detail || !ignoreClick(node.id)) activate(); }}
           onKeyDown={event => {
+            if (event.key === ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+              event.preventDefault();
+              if (!event.repeat && !dragging) onComplete(item);
+              return;
+            }
             if (nested || !(event.ctrlKey || event.metaKey)) return;
             const delta = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
             if (!delta) return;
             event.preventDefault();
             if (position + delta >= 0 && position + delta < siblings.length)
               onArrange({ day, slot: position + (delta > 0 ? 2 : -1) }, item);
-          }}>
-          <TaskAnchor hasChildren={!!node.children.length} expanded={open} displayDone={node.done} expansionMarker={node.done} />
-        </button>
+          }} />
         <button className="queue-link" onClick={reveal}
           title={t('Show in task tree')} aria-label={t('Show {title} in task tree', { title: label })}>
           {!nested && source.name && <span className="queue-space">{source.name}</span>}
-          <span className={node.done ? 'queue-done' : ''}>{label}</span>
+          <span className={done ? 'queue-done' : ''}>{label}</span>
         </button>
         {!nested && <button className="queue-remove" title={t('Remove from queue')}
           aria-label={t('Remove {title} from queue', { title: label })} onClick={() => onArrange(undefined, item)}>×</button>}

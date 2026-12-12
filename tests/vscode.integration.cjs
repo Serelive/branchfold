@@ -40,6 +40,10 @@ exports.run = async function () {
           document.querySelector('.queue-date button:last-child').click();
           await waitFor(() => document.querySelector('.queue-link')?.textContent === 'Child');
           if (document.querySelector('.queue-space')) throw new Error('Document queue contains a browser workspace');
+          document.querySelector('.queue-handle').click();
+          await waitFor(() => document.querySelector('.queue-done') && document.querySelector('[aria-label="Node control Child"][aria-pressed="true"]'));
+          document.querySelector('button[title="Undo"]').click();
+          await waitFor(() => !document.querySelector('.queue-done') && document.querySelector('[aria-label="Node control Child"][aria-pressed="false"]'));
           document.querySelector('button[title="Undo"]').click();
           await waitFor(() => !document.querySelector('.queue-link'));
           document.querySelector('.queue-trigger').click();
@@ -129,7 +133,7 @@ exports.run = async function () {
       { theme: 'dark', heading: 'rgb(224, 234, 230)', title: 'rgb(224, 234, 230)', body: 'rgb(21, 28, 26)' },
       { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(255, 255, 255)' },
     ]);
-    passed.push('document queue schedules the selected task and supports undo');
+    passed.push('document queue schedules and completes the selected task and supports undo');
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');
     passed.push('real VS Code webview loads built assets and completes host handshake');

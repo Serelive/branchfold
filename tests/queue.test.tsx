@@ -148,3 +148,37 @@ it('shows a new assignment on a folded date and saves untitled tasks', () => {
   const saved = loadForest(localStorage);
   expect(treeSignature(importMarkdown(exportMarkdown(saved)))).toBe(treeSignature(saved));
 });
+
+it('checks and reopens a queued task from another workspace without moving it or switching tabs', () => {
+  const source = scheduled('One', 1);
+  const other = { ...scheduled('Two', 2), id: source.id };
+  openQueue([source], [other]);
+  const handle = button('Move Two in queue');
+  fireEvent.click(handle);
+  expect(handle.getAttribute('aria-pressed')).toBe('true');
+  expect(loadForest(localStorage, 'other')).toEqual([{ ...other, done: true }]);
+  expect(loadForest(localStorage)).toEqual([source]);
+  expect(screen.getByDisplayValue('One')).toBeTruthy();
+  fireEvent.click(screen.getByText('Undo'));
+  expect(loadForest(localStorage, 'other')).toEqual([other]);
+  fireEvent.click(screen.getByText('Redo'));
+  fireEvent.click(handle);
+  expect(loadForest(localStorage, 'other')).toEqual([other]);
+  expect(order()).toEqual(['One', 'Two']);
+});
+
+it('toggles branches, nested subtasks and separately scheduled descendants in the same tree', () => {
+  const child = { ...scheduled('Draft', 1), metadata: { queueDate: tomorrow, queueOrder: 1 } };
+  openQueue([{ ...scheduled('Talk', 1), children: [child] }]);
+  const parent = button('Move Talk in queue');
+  fireEvent.click(parent);
+  expect(loadForest(localStorage)[0].done).toBe(false);
+  fireEvent.keyDown(parent, { key: ' ' });
+  expect(document.querySelectorAll('.queue-done')).toHaveLength(3);
+  expect(button('Node control Draft').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.keyDown(parent, { key: ' ' });
+  expect(document.querySelectorAll('.queue-done')).toHaveLength(2);
+  fireEvent.click(button('Subtask control Draft'));
+  expect(button('Move Draft in queue').getAttribute('aria-pressed')).toBe('false');
+  expect(loadForest(localStorage)[0].children[0]).toEqual(child);
+});

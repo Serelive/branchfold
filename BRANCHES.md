@@ -72,3 +72,4 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Drag branches onto dates, reorder within a day and reschedule without moving the original tasks
   - [x] Persist dates and positions in Markdown and JSON with undo and redo
   - [x] Verify 128 automated tests, both builds, Firefox dragging and reload, and VS Code integration
+  - [x] Complete and reopen queued tasks across workspaces and in VS Code. Verify 130 tests, both builds, Firefox gestures and VS Code undo.

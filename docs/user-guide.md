@@ -22,6 +22,7 @@ Choose **Queue** to see days beside the task tree, or below it on narrow screens
 
 - **Schedule** a task or branch by dragging its handle onto a date. The **+** beside a date adds the current selection. A task has one scheduled day. Its descendants keep their own dates.
 - **Reorder** by dragging a queue handle to the blue line between entries. Drop on another date to move the entry to the end of that day, or between its tasks to choose a position. With a queue handle focused, Ctrl/Cmd+↑ or ↓ moves the entry within its day.
+- **Complete or reopen** a leaf by clicking its handle. For a branch, hold its handle and release to confirm. Dragging cancels the preview. You can also focus any task handle in the queue and press Space. Checking a branch checks its descendants. Reopening it leaves them checked.
 - **Explore** by clicking a date to fold its entries or a branch handle to show subtasks. Click a title to select the original task in its workspace.
 - **Remove** an entry with **×**. Its task and descendants stay in the outline. Escape cancels a drag. Undo and Redo cover scheduling and ordering.
 

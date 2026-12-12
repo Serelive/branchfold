@@ -31,6 +31,8 @@ The [queue panel](../web/TimeQueue.tsx) groups scheduled tasks under fixed, fold
 
 [Queue operations](../web/queue.ts) use a local calendar day in YYYY-MM-DD form and a numeric position within the day. The same fields live in task metadata in JSON. A drop normally changes only the moved entries, choosing positions between their neighbors. Missing positions default to zero. Ties use workspace order followed by outline order. Inserting into a tie or an exhausted numeric gap renumbers that day. Removing a date clears both queue fields.
 
+Queue handles use the same [completion gestures](../web/NodeControl.tsx) as the outline. Space toggles completion on a focused handle. A long press previews the change wherever the task appears in the queue, including separately scheduled descendants. Release applies the change to the source tree and preserves the queue date and position. Dragging cancels the preview. Clicking the title still reveals the source.
+
 The queue reflects edits, completion, moves and deletion from the source tree. A browser edit involving other workspaces checks the saved trees first and records a shared undo step in the active and affected workspaces. The same history safeguards apply as for workspace moves.
 
 ## Suggested tools
