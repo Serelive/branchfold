@@ -30,7 +30,7 @@ it.each(['website', 'extension'])('keeps the panel closed, localizes UI and reme
   await user.click(screen.getByRole('checkbox', { name: 'Chinese mode' }));
   expect(document.documentElement.dataset.theme).toBe('dark');
   expect(document.documentElement.lang).toBe('zh-CN');
-  expect(screen.getByRole('heading', { name: '你的任务树' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '丛序' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '目录引导线' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByDisplayValue(nodes[0].title)).toBeTruthy();
   expect(screen.getByRole('button', { name: `在“${nodes[0].title}”后添加同级任务` })).toBeTruthy();
@@ -47,7 +47,7 @@ it.each(['website', 'extension'])('keeps the panel closed, localizes UI and reme
   await user.click(screen.getByRole('checkbox', { name: '中文模式' }));
   await user.click(screen.getByRole('checkbox', { name: 'Dark mode' }));
   expect(document.documentElement.dataset.theme).toBe('light'); expect(document.documentElement.lang).toBe('en');
-  await user.click(screen.getByRole('heading', { name: 'Your task tree' }));
+  await user.click(screen.getByRole('heading', { name: 'Branchfold' }));
   expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('false');
 });
 

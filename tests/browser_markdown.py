@@ -145,7 +145,7 @@ click('.space-trigger')
 button('Switch to Research')
 wait('document.querySelectorAll("[data-row-id]").length === 3')
 source_handle = js('return document.querySelector(".node-control")')
-destination = js('return document.querySelector(".space-strip button:not([aria-current])")')
+destination = js('return document.querySelector(".space-tabs button")')
 req('/actions', {'actions': [{'type': 'pointer', 'id': 'mouse', 'parameters': {'pointerType': 'mouse'}, 'actions': [
     {'type': 'pointerMove', 'duration': 0, 'origin': source_handle, 'x': 0, 'y': 0},
     {'type': 'pointerDown', 'button': 0},

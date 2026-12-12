@@ -602,6 +602,7 @@ it('assigns several tools and persists a manually ordered catalog separately fro
   await user.click(screen.getByRole('button', { name: 'Apply' }));
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0].tools).toEqual(['Imported', 'Notion', 'VSCode', 'Custom']);
   await openSettings(user);
+  await user.click(screen.getByText('Tool list'));
   await user.click(screen.getByRole('button', { name: 'Move tool Custom up' }));
   const order = screen.getAllByRole('button', { name: /^Edit tool / }).map(el => el.textContent);
   view.unmount(); render(<App />);
@@ -656,6 +657,9 @@ it.each(['website', 'extension'])('indents with Ctrl+Right and outdents with Ctr
 
 it('edits the settings tool list through tag controls without changing task assignments', async () => {
   const user = userEvent.setup(); seed(); render(<App />); await openSettings(user);
+  const tools = screen.getByText('Tool list');
+  expect(tools.closest('details')?.open).toBe(false);
+  await user.click(tools);
   expect(screen.queryByRole('textbox', { name: 'Tool name' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Edit tool Notion' }).classList.contains('tool-badge')).toBe(true);
   await user.click(screen.getByRole('button', { name: 'Create' }));

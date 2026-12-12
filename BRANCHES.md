@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b3 — drag subtrees between browser workspaces. Next, try the gesture on a touch device with a long outline.
+Current focus: b4 — review the streamlined editor in both hosts. Next, try the compact controls and workspace drag on a touch device with a long outline.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -59,4 +59,9 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Verify 114 automated tests, both builds, Firefox workspace and clipboard interactions, and VS Code document integration
   - [x] Drag selected subtrees to an existing or new workspace, with paired undo and redo
   - [x] Verify 119 automated tests, both builds, and Firefox drag, keyboard, and reload behavior
-  - [ ] Recheck VS Code integration in a foreground window. The webview test timed out, and a diagnostic run reached native editor undo without restoring the original file.
+  - [x] Recheck VS Code integration. The webview loaded and native undo restored the original file during b4 validation.
+
+- [x] b4: simplify the [shared editor](docs/shared-editor.md#editing-and-display)
+  - [x] Combine workspace navigation, reduce repeated row controls and move key hints into Shortcuts
+  - [x] Compact Settings, group file actions by format and fold tool management
+  - [x] Verify light and dark themes, English and Chinese, narrow rows, workspace drag and VS Code integration

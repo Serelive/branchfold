@@ -50,6 +50,7 @@ exports.run = async function () {
           const samples = [sample()];
           document.querySelector('.settings-trigger').click();
           await waitFor(() => !document.querySelector('.settings-panel').hidden);
+          document.querySelector('.tools-section summary').click();
           const catalogTag = document.querySelector('[aria-label="Edit tool ChatGPT"]');
           if (!catalogTag || getComputedStyle(catalogTag).backgroundColor !== getComputedStyle(badge).backgroundColor) throw new Error('Settings tags must match cell tags');
           if (document.querySelector('.tool-catalog textarea, .tool-catalog input')) throw new Error('Tool catalog starts as tags');
@@ -60,7 +61,7 @@ exports.run = async function () {
           const main = document.querySelector('main.outline-editor'); main.style.width = '360px';
           await new Promise(resolve => requestAnimationFrame(resolve));
           const badgeBox = badge.getBoundingClientRect(), titleBox = document.querySelector('input.title').getBoundingClientRect();
-          if (badgeBox.width < 10 || badgeBox.left < titleBox.right) throw new Error('Badge overlaps title in narrow layout');
+          if (badgeBox.width < 10 || (badgeBox.left < titleBox.right && badgeBox.top < titleBox.bottom)) throw new Error('Badge overlaps title in narrow layout');
           document.querySelector('button[aria-label^="Assign tools to "]').scrollIntoView({ block: 'center' });
           await new Promise(resolve => requestAnimationFrame(resolve));
           document.querySelector('button[aria-label^="Assign tools to "]').click();
@@ -115,9 +116,9 @@ exports.run = async function () {
     assert.notDeepEqual(appearance.badgeColors[0], appearance.badgeColors[1]);
     assert.equal(appearance.loaded, 'complete');
     assert.deepEqual(appearance.samples, [
-      { theme: 'light', heading: 'rgb(37, 59, 50)', title: 'rgb(37, 59, 50)', body: 'rgb(244, 243, 237)' },
-      { theme: 'dark', heading: 'rgb(220, 231, 222)', title: 'rgb(220, 231, 222)', body: 'rgb(21, 28, 25)' },
-      { theme: 'light', heading: 'rgb(37, 59, 50)', title: 'rgb(37, 59, 50)', body: 'rgb(244, 243, 237)' },
+      { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(248, 250, 249)' },
+      { theme: 'dark', heading: 'rgb(224, 234, 230)', title: 'rgb(224, 234, 230)', body: 'rgb(21, 28, 26)' },
+      { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(248, 250, 249)' },
     ]);
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');

@@ -1,0 +1,16 @@
+const paths = {
+  branch: 'M5 20V6m0 9h5a6 6 0 0 0 6-6M5 11a5 5 0 0 0 5-5V3H5v3m11 3a5 5 0 0 1 5-5v5h-5Z',
+  undo: 'm8 5-5 5 5 5M3 10h11a6 6 0 0 1 6 6v2',
+  redo: 'm16 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v2',
+  settings: 'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm7 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  down: 'm6 9 6 6 6-6',
+  keyboard: 'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
+  next: 'M4 5h16M4 12h7M4 19h7m4-3h6m-3-3v6',
+  child: 'M4 5v7a3 3 0 0 0 3 3h3m3 0h8m-4-4v8',
+  tool: 'M4 4h9l8 8-9 9-8-8ZM9 9h.1',
+};
+
+export default function EditorIcon({ name }: { name: keyof typeof paths }) {
+  return <svg aria-hidden="true" className="editor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}

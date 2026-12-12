@@ -14,6 +14,8 @@ import { deleteCell, expandToFirstUnchecked, completedBranches } from './outline
 import { appendForest, decodeMarkdown, exportMarkdown, importMarkdown } from './markdown';
 import type { ReactNode } from 'react';
 import { PreferencesProvider, useUI } from './preferences';
+import EditorIcon from './EditorIcon';
+import ShortcutGuide from './ShortcutGuide';
 import SettingsPanel from './SettingsPanel';
 
 function download(content: string, format: 'json' | 'md', name: string) {
@@ -142,7 +144,6 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const shown = scope ? [scope] : displayForest;
   const selectedPath = new Set(selectedId ? nodePath(shown, selectedId).map(node => node.id) : []);
   const visible = visibleNodes(shown, collapsed);
-  const selected = selectedId ? findNode(forest, selectedId) : undefined;
   const deletion = pendingDelete ? findNode(forest, pendingDelete) : undefined;
 
   useEffect(() => {
@@ -375,12 +376,16 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       document.removeEventListener('paste', paste);
     };
   });
+  function inEditor(target: Element) {
+    return (editor.current?.contains(target) || !!target.closest('.toolbar'))
+      && !target.closest('input, textarea, select, [contenteditable="true"], .settings-panel');
+  }
   function clipboard(event: ClipboardEvent, operation: 'copy' | 'cut' | 'paste') {
     const origin = event.target as HTMLElement | null;
     if (document.activeElement?.closest('.space-switcher')) return;
-    const target = editor.current?.contains(origin) ? origin : document.activeElement;
+    const target = editor.current?.contains(origin) || origin?.closest('.toolbar') ? origin : document.activeElement;
     if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolId || pendingDelete || pendingImport !== null ||
-        !editor.current?.contains(target) || target.closest('input, textarea, select, [contenteditable="true"], .settings-panel')) return;
+        !inEditor(target)) return;
     const id = target.closest<HTMLElement>('[data-row-id]')?.dataset.rowId ?? selectedId;
     if (operation !== 'paste' && !id) return;
     event.preventDefault();
@@ -448,7 +453,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       }
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z') {
-      if (!target.closest('input, textarea, select, [contenteditable="true"], .settings-panel') && editor.current?.contains(target) && !toolId) {
+      if (inEditor(target) && !toolId) {
         event.preventDefault(); restore(event.shiftKey ? 'redo' : 'undo');
       }
       return; // Text controls retain native undo.
@@ -518,7 +523,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       case 'm': case 'M': {
         if (!space || space.index.spaces.length < 2) return;
         event.preventDefault();
-        event.currentTarget.querySelector<HTMLButtonElement>('.space-tabs button:not([aria-current])')?.focus();
+        event.currentTarget.querySelector<HTMLButtonElement>('.space-tabs button')?.focus();
         break;
       }
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
@@ -627,16 +632,18 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
             ignoreClick={() => suppressControlClick.current === node.id}
             onPointerDown={event => pointerDown(event, node.id)} onPointerMove={pointerMove} onPointerUp={pointerUp}
             onPointerCancel={endDrag} onLostPointerCapture={endDrag} />
-          <input className="title" data-node-id={node.id} aria-label={t("Task title")} placeholder={t("An unfinished thought…")}
-            readOnly={editingId !== node.id} tabIndex={editingId === node.id ? 0 : -1}
-            value={node.title} onClick={() => focus(node.id, true)}
-            onBlur={() => { editGroup.current = null; setEditingId(current => current === node.id ? null : current); }}
-            onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
-            onChange={event => change(updateNode(forest, node.id, n => ({ ...n, title: event.target.value })), node.id)} />
-          {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
-          <button className="row-action" aria-label={t('Add sibling after {title}', { title: label })} title={t("Add sibling (B in navigation)")} onClick={() => sibling(node.id)}>{t("+ Next")}</button>
-          <button className="row-action" aria-label={t('Add child to {title}', { title: label })} title={t("Add child at end (Alt+C in navigation)")} onClick={() => create(node.id)}>{t("+ Child")}</button>
-          <button className="row-action" aria-label={t('Assign tools to {title}', { title: label })} aria-expanded={toolId === node.id} onClick={event => { toolAnchor.current = event.currentTarget; setActionsId(null); setEditingId(null); setToolId(toolId === node.id ? null : node.id); }}>{t("+ Tool")}</button>
+          <div className="task-label">
+            <input className="title" title={node.title} data-node-id={node.id} aria-label={t("Task title")} placeholder={t("Task title")}
+              readOnly={editingId !== node.id} tabIndex={editingId === node.id ? 0 : -1}
+              value={node.title} onClick={() => focus(node.id, true)}
+              onBlur={() => { editGroup.current = null; setEditingId(current => current === node.id ? null : current); }}
+              onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+              onChange={event => change(updateNode(forest, node.id, n => ({ ...n, title: event.target.value })), node.id)} />
+            {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
+          </div>
+          <button className="row-action" aria-label={t('Add sibling after {title}', { title: label })} title={t("Add sibling (B in navigation)")} onClick={() => sibling(node.id)}><EditorIcon name="next" /><span>{t("+ Next")}</span></button>
+          <button className="row-action" aria-label={t('Add child to {title}', { title: label })} title={t("Add child at end (Alt+C in navigation)")} onClick={() => create(node.id)}><EditorIcon name="child" /><span>{t("+ Child")}</span></button>
+          <button className="row-action" title={t("Assign tools")} aria-label={t('Assign tools to {title}', { title: label })} aria-expanded={toolId === node.id} onClick={event => { toolAnchor.current = event.currentTarget; setActionsId(null); setEditingId(null); setToolId(toolId === node.id ? null : node.id); }}><EditorIcon name="tool" /><span>{t("+ Tool")}</span></button>
           <button className="row-action" aria-label={t('Focus subtree {title}', { title: label })} title={t("Focus subtree")} onClick={() => zoom(node.id)}>↗</button>
           <button className="actions-trigger" aria-label={`${actionsOpen ? t("Close") : t("Actions for")} ${label}`}
             aria-expanded={actionsOpen} title={actionsOpen ? t("Close actions") : t("Reveal actions")}
@@ -660,35 +667,58 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     ? t('Move {count} selected tasks to {name}', { count: selectedIds.size, name: dropName })
     : t('Move to {name}', { name: dropName });
   return <main className="outline-editor" onKeyDown={keyboard}>
-    <header><div className="brand">⤷ Branchfold <span lang="zh">丛序</span></div>
-      {space ? <WorkspaceSwitcher index={space.index} canDelete={!initial.error && !saveError}
-        onUpdate={switchSpace} />
-        : <span className="badge">{t("LOCAL PROTOTYPE")}</span>}
+    <header>
+      <h1 className="brand"><EditorIcon name="branch" />{t("Branchfold")}</h1>
+      {!initial.error && <div className="toolbar">
+        <button className="icon-button" title={t("Undo")} disabled={!past.length && !pendingCut} onClick={() => restore('undo')}>
+          <EditorIcon name="undo" /><span className="sr-only">{t("Undo")}</span>
+        </button>
+        <button className="icon-button" title={t("Redo")} disabled={!future.length} onClick={() => restore('redo')}>
+          <EditorIcon name="redo" /><span className="sr-only">{t("Redo")}</span>
+        </button>
+        <SettingsPanel tools={<ToolCatalogSettings names={toolOptions} manual={catalog.manual} onChange={setCatalog} />}>
+          <input ref={markdownInput} type="file" hidden accept=".md,.markdown,text/markdown,text/plain" aria-label={t("Markdown import")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'md'); event.target.value = ''; }} />
+          <input ref={fileInput} type="file" hidden accept=".json,application/json" aria-label={t("JSON backup")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'json'); event.target.value = ''; }} />
+          <fieldset><legend>{t("Tree display")}</legend>
+            <button aria-pressed={directoryGuides} onClick={() => setDirectoryGuides(current => !current)}>{t("Directory guides")}</button>
+            {directoryGuides && <button aria-pressed={ancestorTitles} onClick={() => setAncestorTitles(current => !current)}>{t("Ancestor titles")}</button>}
+            <button aria-pressed={uncheckedBars} onClick={() => setUncheckedBars(current => !current)}>{t("Unchecked branch bars")}</button>
+            <button aria-pressed={expandedBars} onClick={() => setExpandedBars(current => !current)}>{t("Expanded branch bars")}</button>
+            <button aria-pressed={leafDrawings} onClick={() => setLeafDrawings(current => !current)}>{t("Leaf drawings")}</button>
+          </fieldset>
+          <fieldset className="files"><legend>{t("Import and export")}</legend>
+            <label>{t("Import mode")}<select aria-label={t("Import mode")} value={importMode} onChange={event => setImportMode(event.target.value as 'replace' | 'append')}><option value="replace">{t("Replace tree")}</option><option value="append">{t("Append roots")}</option></select></label>
+            {(['md', 'json'] as const).map(format => <div key={format}>
+              <span>{format === 'md' ? 'Markdown' : 'JSON'}</span>
+              <button aria-label={t(format === 'md' ? 'Import Markdown' : 'Import JSON')} onClick={() => (format === 'md' ? markdownInput : fileInput).current?.click()}>{t("Import")}</button>
+              <button aria-label={t(format === 'md' ? 'Export Markdown' : 'Export JSON')} onClick={() => exportTree(format)}>{t("Export")}</button>
+            </div>)}
+          </fieldset>
+        </SettingsPanel>
+      </div>}
     </header>
     {toolId && toolAnchor.current && <ToolEditor key={toolId} anchor={toolAnchor.current} initial={taskTools(findNode(forest, toolId) ?? {})} options={toolOptions} onCreate={name => setCatalog(current => mergeCatalog(current, [name]))}
       onClose={(restoreFocus = true) => { setToolId(null); if (restoreFocus) toolAnchor.current?.focus(); }}
       onSave={tools => { change(updateNode(forest, toolId, node => { const { tool: previous, tools: previousTools, ...rest } = node; return { ...rest, ...toolFields(tools) }; })); setToolId(null); focus(toolId); }} />}
     {host?.toolbar}
-    <section className="intro"><p className="eyebrow">{t("A LITTLE STRUCTURE. ROOM TO CHANGE.")}</p><h1>{t("Make room for the next step.")}</h1><p>{t("A living task tree for plans that evolve with action.")}</p></section>
-    {space && (space.index.spaces.length > 1 || draggedId) &&
-      <div className={`space-strip ${draggedId ? 'receiving' : ''} ${space.index.spaces.length === 1 ? 'single' : ''}`}
-        role="group" aria-label={t('Switch workspace')}>
-        <div className="space-tabs">
-          {space.index.spaces.map(item => <button key={item.id} data-space-id={item.id}
-            aria-label={t('Switch to {name}', { name: item.name })} aria-current={item.id === spaceId ? 'true' : undefined}
-            className={dropSpace === item.id ? 'drop-space' : ''} title={item.id === spaceId ? item.name : t('Drop a subtree here to move it to {name}', { name: item.name })}
-            onKeyDown={event => {
-              if (!selectedId || event.nativeEvent.isComposing || event.keyCode === 229) return;
-              if (event.key === 'Escape') {
-                event.preventDefault(); event.stopPropagation(); setFocusRequest({ id: selectedId, edit: false });
-              } else if (event.shiftKey && event.key === 'Enter') {
-                event.preventDefault(); moveToWorkspace(selectedId, item.id);
-              }
-            }}
-            onClick={() => openSpace(item.id)}>{item.name}</button>)}
-        </div>
-        {draggedId && <span className={`space-new ${dropSpace === 'new' ? 'drop-space' : ''}`} data-space-id="new">{t('+ New workspace')}</span>}
-      </div>}
+    {space && <div className={`space-strip ${draggedId ? 'receiving' : ''}`} role="group" aria-label={t('Switch workspace')}>
+      <WorkspaceSwitcher index={space.index} canDelete={!initial.error && !saveError} onUpdate={switchSpace} />
+      <div className="space-tabs">
+        {space.index.spaces.filter(item => item.id !== spaceId).map(item => <button key={item.id} data-space-id={item.id}
+          aria-label={t('Switch to {name}', { name: item.name })}
+          className={dropSpace === item.id ? 'drop-space' : ''} title={t('Drop a subtree here to move it to {name}', { name: item.name })}
+          onKeyDown={event => {
+            if (!selectedId || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === 'Escape') {
+              event.preventDefault(); event.stopPropagation(); setFocusRequest({ id: selectedId, edit: false });
+            } else if (event.shiftKey && event.key === 'Enter') {
+              event.preventDefault(); moveToWorkspace(selectedId, item.id);
+            }
+          }}
+          onClick={() => openSpace(item.id)}>{item.name}</button>)}
+      </div>
+      {draggedId && <span className={`space-new ${dropSpace === 'new' ? 'drop-space' : ''}`} data-space-id="new">{t('+ New workspace')}</span>}
+    </div>}
     {transfer && <div className="move-feedback" role={transfer.error ? 'alert' : 'status'}>
       {transfer.error && <span>{t(transfer.error)}</span>}
       {space && destination && <>
@@ -700,27 +730,6 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     </div>}
     {initial.error ? <section role="alert" className="warning"><h2>{t("Your saved tree could not be opened.")}</h2><p>{t("Editing is paused to protect existing data. Storage may be unavailable, or the saved format may be invalid. No data has been overwritten. Restore browser storage access or recover the original data before reloading.")}</p></section> : <>
       <section className={`workspace ${directoryGuides ? 'directory-guides' : ''} ${leafDrawings ? 'leaf-drawings' : ''} ${ancestorTitles ? 'ancestor-titles' : ''} ${draggedId ? 'is-dragging' : ''}`} aria-label={t("Task tree")} ref={editor}>
-        <div className="toolbar"><h2>{t("Your task tree")}</h2><div className="toolbar-buttons">
-          <button disabled={!past.length && !pendingCut} onClick={() => restore('undo')}>{t("Undo")}</button><button disabled={!future.length} onClick={() => restore('redo')}>{t("Redo")}</button>
-          <input ref={markdownInput} type="file" hidden accept=".md,.markdown,text/markdown,text/plain" aria-label={t("Markdown import")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'md'); event.target.value = ''; }} />
-          <input ref={fileInput} type="file" hidden accept=".json,application/json" aria-label={t("JSON backup")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'json'); event.target.value = ''; }} />
-          <SettingsPanel>
-            <ToolCatalogSettings names={toolOptions} manual={catalog.manual} onChange={setCatalog} />
-            <fieldset><legend>{t("Tree display")}</legend>
-            <button aria-pressed={directoryGuides} onClick={() => setDirectoryGuides(current => !current)}>{t("Directory guides")}</button>
-            {directoryGuides && <button aria-pressed={ancestorTitles} onClick={() => setAncestorTitles(current => !current)}>{t("Ancestor titles")}</button>}
-            <button aria-pressed={uncheckedBars} onClick={() => setUncheckedBars(current => !current)}>{t("Unchecked branch bars")}</button>
-            <button aria-pressed={expandedBars} onClick={() => setExpandedBars(current => !current)}>{t("Expanded branch bars")}</button>
-            <button aria-pressed={leafDrawings} onClick={() => setLeafDrawings(current => !current)}>{t("Leaf drawings")}</button>
-            </fieldset>
-            <fieldset><legend>{t("Import and export")}</legend>
-          <button onClick={() => exportTree('json')}>{t("Export JSON")}</button><button onClick={() => fileInput.current?.click()}>{t("Import JSON")}</button>
-          <button onClick={() => exportTree('md')}>{t("Export Markdown")}</button><button onClick={() => markdownInput.current?.click()}>{t("Import Markdown")}</button>
-          <label>{t("Import mode")}<select aria-label={t("Import mode")} value={importMode} onChange={event => setImportMode(event.target.value as 'replace' | 'append')}><option value="replace">{t("Replace tree")}</option><option value="append">{t("Append roots")}</option></select></label>
-            </fieldset>
-          </SettingsPanel>
-        </div></div>
-        <p className="mode" aria-live="polite">{editingId ? t("Editing · Enter: sibling · Ctrl+Enter: first child · Ctrl+Alt+Enter: last child · Tab: indent · Esc: navigate") : t("Navigation · Enter: edit · B: sibling · C: first child · Alt+C: last child · Space: complete · Ctrl+↑/↓: move · Ctrl+←/→: outdent/indent")}{selected && ` · ${selected.title || t("Untitled task")}`}</p>
         {importError && <p role="alert" className="warning">{t("Backup not imported:")} {t(importError)}</p>}
         {pendingImport !== null && <section className="import-preview" aria-label={t("Backup preview")}>
           <h3>{importMode === 'append' ? t("Append these tasks?") : forest.length ? t("Replace the current tree?") : t("Import this tree?")}</h3>
@@ -732,17 +741,34 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
         </section>}
         {deletion && <section className="warning" aria-label={t("Delete confirmation")}><p>{t('Delete “{title}” and its {count} descendants? Undo can recover them during this session.', { title: deletion.title || t('Untitled task'), count: flatten(deletion.children).length })}</p>
           <button onClick={() => remove(deletion.id)}>{t("Delete with descendants")}</button><button onClick={() => { setPendingDelete(null); focus(deletion.id); }}>{t("Cancel deletion")}</button></section>}
-        <nav aria-label={t("Subtree navigation")}><button onClick={() => zoom(null)}>{t("All tasks")}</button>
-          {scope && nodePath(forest, scope.id).map(node => <span key={node.id}> / <button aria-current={node.id === viewRootId ? 'page' : undefined} onClick={() => zoom(node.id)}>{node.title || t("Untitled task")}</button></span>)}
-        </nav>
+        {scope && <nav aria-label={t("Subtree navigation")}><button onClick={() => zoom(null)}>{t("All tasks")}</button>
+          {nodePath(forest, scope.id).map(node => <span key={node.id}> / <button aria-current={node.id === viewRootId ? 'page' : undefined} onClick={() => zoom(node.id)}>{node.title || t("Untitled task")}</button></span>)}
+        </nav>}
         {movedId && findNode(forest, movedId) && <button className="goto" onClick={() => { setViewRootId(null); expandPath(forest, movedId); focus(movedId); setMovedId(null); }}>{t("Go to moved node")}</button>}
-        {forest.length ? renderNodes(shown) : <div className="empty"><h3>{t("Start with a rough objective.")}</h3><p>{t("Capture a thought, then break it into smaller steps as you go.")}</p></div>}
-        <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
+        {forest.length > 0 && <div className="tree-scroll">{renderNodes(shown)}</div>}
+        <div className={forest.length ? 'add-task' : 'empty'}>
+          {!forest.length && <>
+            <svg className="empty-tree" viewBox="0 0 116 86" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 22v39q0 6 6 6h14M21 42h20" />
+              <circle cx="21" cy="12" r="7" strokeWidth="3" />
+              <path d="M41 42q10-1 15-7 0 16-12 9m-3 23q10-1 15-7 0 16-12 9" />
+              <path d="M40 12h42m-15 30h35M67 67h20" strokeWidth="5" />
+            </svg>
+            <h2>{t("Start your task tree")}</h2>
+            <p>{t("Add a task, then break it into smaller steps.")}</p>
+          </>}
+          <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
+          {!forest.length && <button onClick={() => markdownInput.current?.click()}>{t("Import from Markdown")}</button>}
+        </div>
         {draggedId && <p className="drag-status" role="status">{dropSpace ? movePrompt : drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
       </section>
-      <p role="status" className={saveError ? 'warning' : 'save-status'}>{host ? host.status : saveError ? t("Changes are only in memory: browser storage could not save them. Export JSON before leaving.") : t("Saved in this browser · No account or connection needed")}{notice && ` · ${t(notice)}`}</p>
-      <details className="help"><summary>{t("Keyboard and recovery")}</summary><p>{t("In navigation, Ctrl/Cmd-click toggles cells; Shift-click selects a visible range. Ctrl/Cmd+C copies the selection; Ctrl/Cmd+X marks it for moving. Paste with Ctrl/Cmd+V after the active task to complete the move. Escape or Undo cancels a pending cut. Text fields keep normal clipboard behavior.")}</p><p>{t("Click a title to edit, or a row background to select. The left control expands branches or checks/unchecks leaves on click. Long-press previews completion and commits on release. Moving while held cancels the preview and starts dragging. The right-edge arrow slides the row aside to reveal actions; Escape closes them. Arrows navigate visible tasks. Left collapses or selects a parent; Right expands or selects a child. Escape leaves editing, then steps to the parent view. F2 also edits. In navigation, Backspace directly removes the selected subtree; Undo restores it. Delete requests deletion with confirmation for parents. While editing, Backspace erases one character per tap or three per held repeat. A press starting with text never deletes the cell. Release and press again on an empty title to remove the task; holding then continues deleting upward. Empty parents require confirmation.")}</p><p>{t("Ctrl/Cmd+Z (Shift to redo) applies to outline history in navigation mode. Text fields retain native text undo. Use Tab to navigate controls outside editing; Escape leaves title editing before tabbing away. Buttons and the sliding action tray remain available when shortcuts conflict with your system.")}</p><p>{t("Undo retains 100 changes in this session. Export important work before closing. Checking a task checks all its descendants. Unchecking affects only that task; descendants keep their state.")}</p></details>
+      <footer>
+        <div className="editor-status">
+          {!!forest.length && <span className="mode" aria-live="polite">{editingId ? t("Editing") : t("Navigation")}</span>}
+          <span role="status" className={saveError ? 'warning' : 'save-status'}>{host ? host.status : saveError ? t("Changes are only in memory: browser storage could not save them. Export JSON before leaving.") : t("Saved in this browser")}{notice && ` · ${t(notice)}`}</span>
+        </div>
+        <ShortcutGuide />
+      </footer>
     </>}
-    <footer>{t("Plans are provisional. Keep them useful.")}</footer>
   </main>;
 }

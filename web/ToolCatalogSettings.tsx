@@ -21,7 +21,7 @@ export default function ToolCatalogSettings({ names, manual, onChange }: { names
     [next[index], next[index + delta]] = [next[index + delta], next[index]];
     onChange({ names: next, manual: true });
   };
-  return <fieldset className="tool-catalog"><legend>{t('Tool list')}</legend>
+  return <div className="tool-catalog">
     <div className="tool-choices">{names.map((name, index) => <div className="tool-catalog-row" key={toolKey(name)}>
       <button className={`tool-badge tool-choice tool-color-${toolColor(name)}`} aria-label={t('Edit tool {name}', { name })} onClick={() => start(name)}>{name}</button>
       <button disabled={index === 0} aria-label={t('Move tool {name} up', { name })} onClick={() => move(index, -1)}>↑</button>
@@ -42,5 +42,5 @@ export default function ToolCatalogSettings({ names, manual, onChange }: { names
     {error && <p role="alert">{t(error)}</p>}
     <p>{t('Editing this list does not change tools already assigned to tasks.')}</p>
     <button aria-pressed={!manual} onClick={() => onChange({ names, manual: false })}>{t('Rank by frequency')}</button>
-  </fieldset>;
+  </div>;
 }

@@ -45,7 +45,7 @@ it('keeps edits after save failure and exports the working tree through the host
   act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'saveResult', requestId: request.requestId, ok: false, message: 'Permission denied', document: { source: '- [ ] A\n', version: 1, dirty: false, name: 'plan.md' } } })); });
   expect(screen.getByDisplayValue('AB')).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Settings' }));
-  await user.click(screen.getByText('Export Markdown'));
+  await user.click(screen.getByRole('button', { name: 'Export Markdown' }));
   expect(postMessage.mock.calls.at(-1)?.[0]).toMatchObject({ type: 'export', format: 'md' });
 });
 

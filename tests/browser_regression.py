@@ -143,19 +143,19 @@ for position,ratio in [('before',.1),('after',.9),('inside',.5)]:
   assert [n['id'] for n in stored()]==['b','a']
   assert stored()[1]['children']==fixture[0]['children']
  else:
-  assert [n['id'] for n in stored()[0]['children']]==['c','b']
+  assert [n['id'] for n in stored()[0]['children']]==['b','c']
   assert js('return document.querySelector("[data-node-id=c]")') is None
   button('Go to moved node');assert js('return document.activeElement.dataset.rowId')=='b'
  button('Undo');assert stored()==fixture
 load(fixture);before=stored();state=drag('button[aria-label="Node control Alpha"]','[data-row-id=c]',.5);assert stored()==before
 print('Cycle rejection:',state)
 # Focused-subtree drag after a child; moving a descendant to the view root boundary.
-fixture[0]['children'].append({'id':'d','title':'Second child','done':False,'children':[]})
-load(fixture);click('button[aria-label="Focus subtree Alpha"]')
+focused=[{**fixture[0], 'children': [*fixture[0]['children'], {'id':'d','title':'Second child','done':False,'children':[]}]}, fixture[1]]
+load(focused);click('button[aria-label="Focus subtree Alpha"]')
 state=drag('button[aria-label="Node control Child"]','[data-row-id=a]',.9)
 assert [n['id'] for n in stored()]==['a','c','b']
 assert js('return document.querySelector("[data-node-id=b]")') is None
-button('Undo');assert stored()==fixture
+button('Undo');assert stored()==focused
 print('Focused view drag and undo passed.')
 load(fixture);click('button[aria-label="Focus subtree Child"]');assert 'Alpha' in js('return document.querySelector("nav").textContent');assert 'Child' in js('return document.querySelector("nav").textContent')
 keys('\ue00c');assert js('return document.querySelector("button[aria-current]").textContent')=='Alpha'
@@ -220,11 +220,10 @@ req('/window/rect',{'width':390,'height':844});load(hierarchy);check_alignment()
 print('Guide/anchor alignment passed at nested levels, with collapse, subtree focus and narrow viewport.')
 
 (ARTIFACTS/'mobile.png').write_bytes(base64.b64decode(req('/screenshot')))
-print('All Firefox regressions passed. Screenshots:',ARTIFACTS)
 
 # Unified control: long-press completes without folding, including after drag.
 req('/window/rect',{'width':1280,'height':900});load(fixture)
-assert js('return document.querySelectorAll("input[type=checkbox], .fold").length')==0
+assert js('return document.querySelectorAll(".node input[type=checkbox], .node .fold").length')==0
 control='button[aria-label="Node control Alpha"]'
 point=js('const r=document.querySelector(arguments[0]).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}',control)
 req('/actions',{'actions':[{'type':'pointer','id':'mouse','parameters':{'pointerType':'mouse'},'actions':[
@@ -335,19 +334,20 @@ load(hierarchy);click('[data-node-id=examples]')
 def path_color(id,selector,pseudo=None):
  return js('return getComputedStyle(document.querySelector(arguments[0]).closest(".branch").querySelector(arguments[1]),arguments[2]).backgroundColor', '[data-row-id='+id+']',selector,pseudo)
 for id in ('plan','slides'):
- assert path_color(id,':scope > .tree-stem')=='rgb(66, 103, 62)'
- assert path_color(id,':scope > .tree-junction','::before')=='rgb(66, 103, 62)'
- assert path_color(id,':scope > .tree-junction','::after')=='rgb(189, 202, 186)'
+ assert path_color(id,':scope > .tree-stem')=='rgb(56, 119, 100)'
+ assert path_color(id,':scope > .tree-junction','::before')=='rgb(56, 119, 100)'
+ assert path_color(id,':scope > .tree-junction','::after')=='rgb(202, 218, 211)'
 for id in ('project','materials'):
- assert path_color(id,'.title')=='rgb(237, 242, 231)'
-assert path_color('examples','.title')!='rgb(237, 242, 231)'
-assert path_color('examples','.node')=='rgb(237, 242, 231)'
+ assert path_color(id,'.title')=='rgb(228, 243, 235)'
+assert path_color('examples','.title')!='rgb(228, 243, 235)'
+assert path_color('examples','.node')=='rgb(228, 243, 235)'
 button('Ancestor titles')
 for id in ('project','materials'):
  assert path_color(id,'.title')=='rgba(0, 0, 0, 0)'
-assert path_color('slides',':scope > .tree-junction','::before')=='rgb(66, 103, 62)'
+assert path_color('slides',':scope > .tree-junction','::before')=='rgb(56, 119, 100)'
 button('Ancestor titles')
-assert path_color('materials','.title')=='rgb(237, 242, 231)'
+assert path_color('materials','.title')=='rgb(228, 243, 235)'
 assert stored()==hierarchy
 (ARTIFACTS/'ancestor-titles.png').write_bytes(base64.b64decode(req('/screenshot')))
 print('Upper/lower path segments, ancestor-only selection color, and title toggle passed.')
+print('All Firefox regressions passed. Screenshots:',ARTIFACTS)

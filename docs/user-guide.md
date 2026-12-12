@@ -2,7 +2,7 @@
 
 ## Browser workspaces
 
-Open **Workspace** in the upper right. Your existing tree is in **Main**. Use **Rename workspace** to give it a name such as Research. Choose **+ New workspace**, enter a name such as Courses or Chores, and press Enter to start an empty tree. Pick a name in the same menu to switch back. The browser reopens the last workspace you used.
+The first name above the tree is your active workspace. Click it to manage workspaces. Your original tree opens in **Main**. Use **Rename workspace** to give it a name such as Research. Choose **+ New workspace**, enter a name such as Courses or Chores, and press Enter to start an empty tree. Pick a name in the same menu to switch back. The browser reopens the last workspace you used.
 
 Each workspace has its own tasks and tool list. Switching preserves your selection, focused subtree, folds, display options, and undo history until you reload the page. Theme and language apply across workspaces. Switching cancels a pending cut, so pasting in another workspace copies the tasks and keeps the originals.
 
@@ -18,11 +18,11 @@ In VS Code, open a separate Markdown file for each area and switch between edito
 
 ## Import and export task trees
 
-Open **Settings**, then choose **Import Markdown** or **Import JSON** and select a file up to 2 MB. Markdown imports copy checklist tasks and their nesting into the editor, omitting headings, notes, and other unstructured content. The original file stays unchanged. Both formats use the same editor after import.
+From an empty tree, choose **+ Add root task** or **Import from Markdown**. To import into an existing tree or load a JSON backup, open **Settings** and click **Import** beside Markdown or JSON. Select a file up to 2 MB. Markdown imports copy checklist tasks and their nesting into the editor, omitting headings, notes, and other unstructured content. The original file stays unchanged. Both formats use the same editor after import.
 
-Choose **Replace tree** or **Append roots** in **Import mode**, then review and confirm the import. Appending adds roots after the existing tree. Undo can restore a replaced tree or remove appended tasks.
+Set **Import mode** to **Replace tree** or **Append roots** before choosing the file. Review the preview and confirm. Appending adds roots after the existing tree. Undo can restore a replaced tree or remove appended tasks.
 
-**Export Markdown** writes standard nested checklist lines; **Export JSON** writes a version-1 backup. Both export the whole tree. In the browser, the imported file has no continuing connection to the edited tree: use export to obtain an updated file.
+Click **Export** beside Markdown for a nested checklist or JSON for a version-1 backup. Both export the whole tree. Browser imports leave the original file unchanged.
 
 ## Edit a project document in VS Code
 
@@ -41,7 +41,9 @@ The [shared editor reference](shared-editor.md) describes the conversion format 
 
 ## Work with a task tree
 
-Click a row background to select a task, or click its title to edit. The mode indicator shows which keyboard commands apply. Use **+ Next** and **+ Child** to grow the tree, and the **↗ Focus subtree** button beside **+ Tool** to focus on a subtree. Breadcrumbs return to an ancestor or **All tasks**.
+Click a row background to select a task, or click its title to edit. The footer shows your mode. Open **Shortcuts** for the key reference.
+
+On a desktop, hover over a task or select it to see its actions. Use **+ Next** and **+ Child** to grow the tree, **+ Tool** to assign tools, and **↗** to focus on a subtree. Narrow rows use icons for these actions. Breadcrumbs return to an ancestor or **All tasks**.
 
 The left handle combines three actions:
 
@@ -53,7 +55,7 @@ The right-edge arrow slides the row aside to reveal **Delete cell** (promote its
 
 ### Appearance and language
 
-Open **Settings** for **Dark mode**, **Chinese mode / 中文**, visualization options, and import/export. The drawer starts closed; Escape or a click outside closes it. Dark mode and Chinese mode start off and remember your choices in local storage. Task titles remain unchanged when switching languages. Directory guides, Ancestor titles, Leaf drawings, and Expanded branch bars start enabled; Unchecked branch bars starts disabled.
+Open **Settings** in the upper right for **Dark mode**, **Chinese / 中文**, tree display options and file actions. Expand **Tool list** to add, rename or reorder tools. Escape or a click outside closes the panel. Dark mode and Chinese mode start off and remember your choices in local storage. Task titles remain unchanged when switching languages. Directory guides, Ancestor titles, Leaf drawings, and Expanded branch bars start enabled; Unchecked branch bars starts disabled.
 
 Opening a tree or confirming an import folds checked branches whose descendants are all checked. Branches containing unfinished work stay visible. This only changes the view.
 
@@ -62,7 +64,8 @@ Opening a tree or confirming an import folds checked branches whose descendants 
 | Context | Keys | Action |
 | --- | --- | --- |
 | Navigation | Enter or F2 | Edit selected title |
-| Navigation | B / C | Create sibling / child |
+| Navigation | B | Create the next sibling |
+| Navigation | C / Alt+C | Create the first / last child |
 | Navigation | ↑ / ↓ | Select previous / next visible task |
 | Navigation | ← / → | Collapse or select parent / expand or select first child |
 | Navigation | Ctrl + ↑ / ↓ | Move subtree among siblings |
@@ -73,6 +76,7 @@ Opening a tree or confirming an import folds checked branches whose descendants 
 | Navigation | Ctrl/Cmd + C / X / V | Copy selection / prepare cut / paste after active task |
 | Navigation | Ctrl/Cmd + Z / Shift + Ctrl/Cmd + Z | Undo / redo |
 | Editing | Enter | Create the next sibling |
+| Editing | Ctrl+Enter / Ctrl+Alt+Enter | Create the first / last child |
 | Editing | Tab / Shift+Tab | Indent / outdent |
 | Editing | Escape | Finish editing and select the task |
 | Subtree navigation | Escape | Return to the parent view |
@@ -87,9 +91,9 @@ Title fields retain native text undo. Composition-confirming keys are guarded fo
 
 ## Saving and recovery
 
-The browser saves each workspace in localStorage. Use the same browser profile and URL to return to your workspaces, and keep one editing tab open at a time. **Export JSON** backs up the active tree, including tasks outside the focused view. Clearing site data removes all local workspaces.
+The browser saves each workspace in localStorage. Use the same browser profile and URL to return to your workspaces, and keep one editing tab open at a time. **Export** beside JSON backs up the active tree, including tasks outside the focused view. Clearing site data removes all local workspaces.
 
-**Import JSON** previews a version 1 backup up to 2 MB before replacing the tree. Undo restores a replaced or deleted tree during the session. Outline history holds up to 100 changes, groups continuous title edits, and resets on reload.
+**Import** beside JSON previews a version 1 backup up to 2 MB before replacing the tree. Undo restores a replaced or deleted tree during the session. Outline history holds up to 100 changes, groups continuous title edits, and resets on reload.
 
 If saved data cannot be read, the app preserves it and pauses editing. If saving fails, edits remain in memory and the app prompts you to export them. Task content stays local.
 

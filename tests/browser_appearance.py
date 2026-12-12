@@ -74,7 +74,7 @@ click('.setting-toggle input')
 click('input[aria-label="Chinese mode"]')
 assert js('return document.documentElement.dataset.theme')=='dark'
 assert js('return document.documentElement.lang')=='zh-CN'
-assert js('return document.querySelector(".toolbar h2").textContent')=='你的任务树'
+assert js('return document.querySelector(".brand").textContent')=='丛序'
 assert stored()[0]['title']=='保留原文 Original'
 for width in [1200,390]:
  req('/window/rect',{'width':width,'height':844})
@@ -90,3 +90,21 @@ click('.settings-trigger');click('input[aria-label="中文模式"]');click('.set
 assert js('return document.documentElement.dataset.theme')=='light'
 assert js('return document.documentElement.lang')=='en'
 print('Settings defaults, dark/Chinese toggles, persistence, task fidelity and narrow layout passed.')
+
+# Firefox can clamp the outer window width. Constrain the editor itself too.
+load([{'id':'r','title':'Research','done':False,'children':[
+ {'id':'c','title':'Plan','done':False,'children':[
+  {'id':'l','title':'Prepare materials','done':False,'tools':['VSCode','ChatGPT'],'children':[]}]}]}])
+js('document.querySelector("main").style.width="360px"')
+assert js('return document.querySelector(".tree-scroll").scrollWidth <= document.querySelector(".tree-scroll").clientWidth')
+assert js("""const row=document.querySelector('.node.active');
+ const badge=row.querySelector('.tool-badges'), input=row.querySelector('.title');
+ const actions=[...row.querySelectorAll('button')];
+ return badge.getBoundingClientRect().top >= input.getBoundingClientRect().bottom &&
+   actions.every(button=>button.getBoundingClientRect().right<=row.getBoundingClientRect().right && getComputedStyle(button).opacity==='1')""")
+click('[aria-label="Assign tools to Prepare materials"]')
+wait('document.querySelector(".tool-popover")')
+keys('\ue00c')
+click('.help summary')
+assert js('return document.querySelector(".help").open && document.querySelector(".help kbd").getClientRects().length>0')
+print('Nested row controls, badges, tool picker and shortcut guide passed at 360px.')

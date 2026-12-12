@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import EditorIcon from './EditorIcon';
 import { useUI } from './preferences';
 import { nameKey, type Workspaces } from './storage';
 
@@ -59,9 +60,9 @@ export default function WorkspaceSwitcher({ index, onUpdate, canDelete }: Props)
         if (event.key === 'Enter') event.preventDefault();
       } else if (open && event.key === 'Escape') { event.preventDefault(); close(); }
     }}>
-    <button ref={trigger} className="space-trigger" aria-expanded={open}
+    <button ref={trigger} className="space-trigger" aria-expanded={open} title={t('Workspaces')}
       onClick={() => { setError(''); setMode(open ? null : 'list'); }}>
-      <span>{t('Workspace')}</span><strong title={current.name}>{current.name}</strong><span aria-hidden="true">⌄</span>
+      <span className="sr-only">{t('Workspace')}</span><strong>{current.name}</strong><EditorIcon name="down" />
     </button>
     {open && <section className="space-panel" aria-label={t('Workspaces')}>
       {mode === 'list' ? <>
