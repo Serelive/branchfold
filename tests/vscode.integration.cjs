@@ -116,9 +116,9 @@ exports.run = async function () {
     assert.notDeepEqual(appearance.badgeColors[0], appearance.badgeColors[1]);
     assert.equal(appearance.loaded, 'complete');
     assert.deepEqual(appearance.samples, [
-      { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(248, 250, 249)' },
+      { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(255, 255, 255)' },
       { theme: 'dark', heading: 'rgb(224, 234, 230)', title: 'rgb(224, 234, 230)', body: 'rgb(21, 28, 26)' },
-      { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(248, 250, 249)' },
+      { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(255, 255, 255)' },
     ]);
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');

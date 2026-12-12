@@ -118,6 +118,10 @@ click('.space-trigger')
 button('+ New workspace')
 keys(*'Courses', '\ue007')
 wait('document.querySelector(".space-trigger strong").textContent === "Courses"')
+def tab_positions():
+ return js('return [...document.querySelectorAll(".space-tab")].map(b => [b.textContent, b.offsetLeft, b.offsetWidth])')
+positions = tab_positions()
+assert [name for name, _, _ in positions] == ['Research', 'Courses']
 assert js('return !document.querySelector("[data-row-id]")')
 js('document.querySelector(".primary").focus()')
 keys(('\ue009', 'v'))
@@ -126,13 +130,15 @@ button('Undo')
 button('+ Add root task')
 keys(*'Lecture', '\ue00c')
 click('.space-trigger')
-button('Research')
+click('.space-list button:not([aria-current])')
 assert js('return document.querySelectorAll("[data-row-id]").length === 3 && !document.querySelector(".pre-cut")')
 assert stored()[0]['title'] == 'Parent edited'
+assert tab_positions() == positions
 click('.space-trigger')
-button('Courses')
+click('.space-list button:not([aria-current])')
 req('/refresh', {})
 wait('document.querySelector(".title")?.value === "Lecture"')
+assert tab_positions() == positions
 assert js('return document.querySelectorAll("[data-row-id]").length === 1')
 req('/window/rect', {'width': 420, 'height': 760})
 click('.space-trigger')
@@ -145,7 +151,7 @@ click('.space-trigger')
 button('Switch to Research')
 wait('document.querySelectorAll("[data-row-id]").length === 3')
 source_handle = js('return document.querySelector(".node-control")')
-destination = js('return document.querySelector(".space-tabs button")')
+destination = js('return document.querySelector(".space-tabs [data-space-id]")')
 req('/actions', {'actions': [{'type': 'pointer', 'id': 'mouse', 'parameters': {'pointerType': 'mouse'}, 'actions': [
     {'type': 'pointerMove', 'duration': 0, 'origin': source_handle, 'x': 0, 'y': 0},
     {'type': 'pointerDown', 'button': 0},
@@ -194,3 +200,21 @@ req('/refresh', {})
 wait('document.querySelector(".title")?.value === "Task 38"')
 assert len(stored()) == 39
 print('PASS: drag to create a workspace from a scrolled tree and reopen the result')
+
+# Tab order survives creating by drag and switching between the first, middle and last tab.
+positions = tab_positions()
+assert [name for name, _, _ in positions] == ['Research', 'Courses', 'Task 38']
+for name in ['Courses', 'Research', 'Task 38']:
+ button('Switch to ' + name)
+ assert tab_positions() == positions
+ assert js('return document.querySelector(".space-tab[aria-current] strong").textContent') == name
+click('.space-trigger')
+assert js('const r=document.querySelector(".space-panel").getBoundingClientRect();return r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.left+24,r.top+24)?.closest(".space-panel")!==null')
+keys('\ue00c')
+# A scrolled strip should stay put when switching to another fully visible tab.
+js('const css=document.createElement("style"); css.textContent="main { width: 320px }"; document.head.append(css); document.querySelector(".space-tabs").scrollLeft=500')
+scroll = js('return document.querySelector(".space-tabs").scrollLeft')
+assert scroll > 0
+click('.space-tab[data-name="Courses"]')
+assert js('return document.querySelector(".space-tabs").scrollLeft') == scroll
+print('PASS: workspace order, stable tab positions and rightmost menu after switching')

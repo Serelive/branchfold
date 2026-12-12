@@ -2,7 +2,7 @@
 
 ## Browser workspaces
 
-The first name above the tree is your active workspace. Click it to manage workspaces. Your original tree opens in **Main**. Use **Rename workspace** to give it a name such as Research. Choose **+ New workspace**, enter a name such as Courses or Chores, and press Enter to start an empty tree. Pick a name in the same menu to switch back. The browser reopens the last workspace you used.
+Workspace tabs stay in creation order. The larger, bold name marks the active workspace. Click it to manage workspaces. Your original tree opens in **Main**. Use **Rename workspace** to give it a name such as Research. Choose **+ New workspace**, enter a name such as Courses or Chores, and press Enter to start an empty tree. Pick a name in the same menu to switch back. The browser reopens the last workspace you used.
 
 Each workspace has its own tasks and tool list. Switching preserves your selection, focused subtree, folds, display options, and undo history until you reload the page. Theme and language apply across workspaces. Switching cancels a pending cut, so pasting in another workspace copies the tasks and keeps the originals.
 

@@ -158,7 +158,7 @@ assert js('return document.querySelector("[data-node-id=b]")') is None
 button('Undo');assert stored()==focused
 print('Focused view drag and undo passed.')
 load(fixture);click('button[aria-label="Focus subtree Child"]');assert 'Alpha' in js('return document.querySelector("nav").textContent');assert 'Child' in js('return document.querySelector("nav").textContent')
-keys('\ue00c');assert js('return document.querySelector("button[aria-current]").textContent')=='Alpha'
+keys('\ue00c');assert js('return document.querySelector("nav button[aria-current]").textContent')=='Alpha'
 print('Ancestor breadcrumbs and Escape passed.')
 load(fixture)
 (ARTIFACTS/'desktop.png').write_bytes(__import__('base64').b64decode(req('/screenshot')))
@@ -334,19 +334,19 @@ load(hierarchy);click('[data-node-id=examples]')
 def path_color(id,selector,pseudo=None):
  return js('return getComputedStyle(document.querySelector(arguments[0]).closest(".branch").querySelector(arguments[1]),arguments[2]).backgroundColor', '[data-row-id='+id+']',selector,pseudo)
 for id in ('plan','slides'):
- assert path_color(id,':scope > .tree-stem')=='rgb(56, 119, 100)'
- assert path_color(id,':scope > .tree-junction','::before')=='rgb(56, 119, 100)'
- assert path_color(id,':scope > .tree-junction','::after')=='rgb(202, 218, 211)'
+ assert path_color(id,':scope > .tree-stem')=='rgb(66, 103, 62)'
+ assert path_color(id,':scope > .tree-junction','::before')=='rgb(66, 103, 62)'
+ assert path_color(id,':scope > .tree-junction','::after')=='rgb(189, 202, 186)'
 for id in ('project','materials'):
- assert path_color(id,'.title')=='rgb(228, 243, 235)'
-assert path_color('examples','.title')!='rgb(228, 243, 235)'
-assert path_color('examples','.node')=='rgb(228, 243, 235)'
+ assert path_color(id,'.title')=='rgb(237, 242, 231)'
+assert path_color('examples','.title')!='rgb(237, 242, 231)'
+assert path_color('examples','.node')=='rgb(237, 242, 231)'
 button('Ancestor titles')
 for id in ('project','materials'):
  assert path_color(id,'.title')=='rgba(0, 0, 0, 0)'
-assert path_color('slides',':scope > .tree-junction','::before')=='rgb(56, 119, 100)'
+assert path_color('slides',':scope > .tree-junction','::before')=='rgb(66, 103, 62)'
 button('Ancestor titles')
-assert path_color('materials','.title')=='rgb(228, 243, 235)'
+assert path_color('materials','.title')=='rgb(237, 242, 231)'
 assert stored()==hierarchy
 (ARTIFACTS/'ancestor-titles.png').write_bytes(base64.b64decode(req('/screenshot')))
 print('Upper/lower path segments, ancestor-only selection color, and title toggle passed.')

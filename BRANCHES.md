@@ -65,3 +65,4 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Combine workspace navigation, reduce repeated row controls and move key hints into Shortcuts
   - [x] Compact Settings, group file actions by format and fold tool management
   - [x] Verify light and dark themes, English and Chinese, narrow rows, workspace drag and VS Code integration
+  - [x] Restore leaf greens on white, distinguish switch states and keep workspace tabs in creation order

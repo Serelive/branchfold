@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import EditorIcon from './EditorIcon';
 import { useUI } from './preferences';
 import { nameKey, type Workspaces } from './storage';
 
 type Props = {
   index: Workspaces;
+  tabScroll: RefObject<number>;
   onUpdate: (next: Workspaces) => boolean;
   canDelete: boolean;
 };
 
-export default function WorkspaceSwitcher({ index, onUpdate, canDelete }: Props) {
+export default function WorkspaceSwitcher({ index, tabScroll, onUpdate, canDelete }: Props) {
   const { t } = useUI();
   const { active, spaces } = index;
   const current = spaces.find(space => space.id === active)!;
@@ -19,6 +20,28 @@ export default function WorkspaceSwitcher({ index, onUpdate, canDelete }: Props)
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const open = mode !== null;
+
+  useLayoutEffect(() => {
+    // Switching workspaces remounts the editor, including the scrolling strip.
+    const button = trigger.current;
+    const tabs = button?.closest('.space-tabs');
+    if (!button || !tabs) return;
+    tabs.scrollLeft = tabScroll.current;
+    button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    return () => { tabScroll.current = tabs.scrollLeft; };
+  }, [current.name, tabScroll]);
+
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    const tabs = button?.closest('.space-tabs');
+    if (!open || !button || !tabs) return;
+    // The sticky strip positions the menu outside the scrolling tab list.
+    const align = () => button.parentElement?.style.setProperty('--tab-left', `${button.offsetLeft - tabs.scrollLeft}px`);
+    align();
+    tabs.addEventListener('scroll', align);
+    window.addEventListener('resize', align);
+    return () => { tabs.removeEventListener('scroll', align); window.removeEventListener('resize', align); };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,9 +83,10 @@ export default function WorkspaceSwitcher({ index, onUpdate, canDelete }: Props)
         if (event.key === 'Enter') event.preventDefault();
       } else if (open && event.key === 'Escape') { event.preventDefault(); close(); }
     }}>
-    <button ref={trigger} className="space-trigger" aria-expanded={open} title={t('Workspaces')}
+    <button ref={trigger} className="space-tab space-trigger" data-name={current.name} aria-current="true"
+      aria-label={`${t('Workspace')} ${current.name}`} aria-expanded={open} title={t('Workspaces')}
       onClick={() => { setError(''); setMode(open ? null : 'list'); }}>
-      <span className="sr-only">{t('Workspace')}</span><strong>{current.name}</strong><EditorIcon name="down" />
+      <strong>{current.name}</strong><EditorIcon name="down" />
     </button>
     {open && <section className="space-panel" aria-label={t('Workspaces')}>
       {mode === 'list' ? <>

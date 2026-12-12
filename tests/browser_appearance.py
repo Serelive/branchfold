@@ -70,7 +70,16 @@ load([{'id':'a','title':'保留原文 Original','done':False,'children':[]}])
 assert js('return document.querySelector(".settings-trigger").getAttribute("aria-expanded")')=='false'
 assert js('return document.querySelector(".settings-panel").hidden')
 click('.settings-trigger')
+def check_switches():
+ assert js("""const off = getComputedStyle(document.querySelector('.settings-panel button[aria-pressed=false]'), '::after');
+ const on = getComputedStyle(document.querySelector('.settings-panel button[aria-pressed=true]'), '::after');
+ const theme = document.querySelector('.setting-toggle input');
+ return off.backgroundColor === getComputedStyle(document.querySelector('.settings-panel')).backgroundColor &&
+   off.boxShadow !== 'none' && on.boxShadow === 'none' && on.backgroundColor !== off.backgroundColor &&
+   getComputedStyle(theme).backgroundColor === (theme.checked ? on : off).backgroundColor""")
+check_switches()
 click('.setting-toggle input')
+check_switches()
 click('input[aria-label="Chinese mode"]')
 assert js('return document.documentElement.dataset.theme')=='dark'
 assert js('return document.documentElement.lang')=='zh-CN'

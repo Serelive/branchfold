@@ -12,7 +12,7 @@ import WorkspaceSwitcher from './WorkspaceSwitcher';
 import NodeControl from './NodeControl';
 import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
 import { appendForest, decodeMarkdown, exportMarkdown, importMarkdown } from './markdown';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { PreferencesProvider, useUI } from './preferences';
 import EditorIcon from './EditorIcon';
 import ShortcutGuide from './ShortcutGuide';
@@ -37,6 +37,7 @@ type AppProps = {
 type BrowserSpace = {
   index: Workspaces;
   sessions: Map<string, Session>;
+  tabScroll: RefObject<number>;
   update: (next: Workspaces, session: Session, expected?: Workspaces) => boolean;
 };
 
@@ -51,6 +52,7 @@ function BrowserEditor() {
     catch { return null; }
   });
   const sessions = useRef(new Map<string, Session>());
+  const tabScroll = useRef(0);
   if (!index) return <main><p role="alert" className="warning">{t('The workspace list could not be opened. Check browser storage before reloading. Your tasks have not been changed.')}</p></main>;
 
   const { active, spaces } = index;
@@ -70,7 +72,7 @@ function BrowserEditor() {
       return true;
     } catch { return false; }
   }
-  return <Editor key={active} space={{ index, sessions: sessions.current, update }} />;
+  return <Editor key={active} space={{ index, sessions: sessions.current, tabScroll, update }} />;
 }
 
 function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) {
@@ -523,7 +525,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       case 'm': case 'M': {
         if (!space || space.index.spaces.length < 2) return;
         event.preventDefault();
-        event.currentTarget.querySelector<HTMLButtonElement>('.space-tabs button')?.focus();
+        event.currentTarget.querySelector<HTMLButtonElement>('.space-tabs [data-space-id]')?.focus();
         break;
       }
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
@@ -702,20 +704,21 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       onSave={tools => { change(updateNode(forest, toolId, node => { const { tool: previous, tools: previousTools, ...rest } = node; return { ...rest, ...toolFields(tools) }; })); setToolId(null); focus(toolId); }} />}
     {host?.toolbar}
     {space && <div className={`space-strip ${draggedId ? 'receiving' : ''}`} role="group" aria-label={t('Switch workspace')}>
-      <WorkspaceSwitcher index={space.index} canDelete={!initial.error && !saveError} onUpdate={switchSpace} />
       <div className="space-tabs">
-        {space.index.spaces.filter(item => item.id !== spaceId).map(item => <button key={item.id} data-space-id={item.id}
-          aria-label={t('Switch to {name}', { name: item.name })}
-          className={dropSpace === item.id ? 'drop-space' : ''} title={t('Drop a subtree here to move it to {name}', { name: item.name })}
-          onKeyDown={event => {
-            if (!selectedId || event.nativeEvent.isComposing || event.keyCode === 229) return;
-            if (event.key === 'Escape') {
-              event.preventDefault(); event.stopPropagation(); setFocusRequest({ id: selectedId, edit: false });
-            } else if (event.shiftKey && event.key === 'Enter') {
-              event.preventDefault(); moveToWorkspace(selectedId, item.id);
-            }
-          }}
-          onClick={() => openSpace(item.id)}>{item.name}</button>)}
+        {space.index.spaces.map(item => item.id === spaceId
+          ? <WorkspaceSwitcher key={item.id} index={space.index} tabScroll={space.tabScroll} canDelete={!initial.error && !saveError} onUpdate={switchSpace} />
+          : <button key={item.id} data-space-id={item.id} data-name={item.name}
+            aria-label={t('Switch to {name}', { name: item.name })}
+            className={`space-tab ${dropSpace === item.id ? 'drop-space' : ''}`} title={t('Drop a subtree here to move it to {name}', { name: item.name })}
+            onKeyDown={event => {
+              if (!selectedId || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key === 'Escape') {
+                event.preventDefault(); event.stopPropagation(); setFocusRequest({ id: selectedId, edit: false });
+              } else if (event.shiftKey && event.key === 'Enter') {
+                event.preventDefault(); moveToWorkspace(selectedId, item.id);
+              }
+            }}
+            onClick={() => openSpace(item.id)}><span>{item.name}</span></button>)}
       </div>
       {draggedId && <span className={`space-new ${dropSpace === 'new' ? 'drop-space' : ''}`} data-space-id="new">{t('+ New workspace')}</span>}
     </div>}
