@@ -72,8 +72,9 @@ it('keeps legacy data in place and remembers the active tree, names, tools and a
 it('restores workspace-local view and undo stacks, cancels pending cuts and treats cross-space paste as a copy', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(button('Focus subtree Paper'));
-  await user.click(button('Add child to Paper'));
+  await user.click(screen.getByRole('treeitem', { name: 'Paper' }));
+  await user.keyboard('f');
+  await user.keyboard('c');
   await user.keyboard('Write{Escape}');
   const source = screen.getByRole('treeitem', { name: 'Write' });
   const values = new Map<string, string>();
@@ -236,7 +237,8 @@ function dragTo(destination: string, cancel = false) {
 it('moves a focused tree after existing roots, resolves ID collisions and undoes from either workspace', async () => {
   localStorage.setItem(otherKey, original);
   const user = setupMove();
-  await user.click(button('Focus subtree Paper'));
+  await user.click(screen.getByRole('treeitem', { name: 'Paper' }));
+  await user.keyboard('f');
   await sendPaper(user);
   expect(titles()).toEqual(['Meeting', 'Read']);
   const moved = JSON.parse(localStorage.getItem(otherKey)!).nodes;

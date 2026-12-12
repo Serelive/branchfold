@@ -55,15 +55,21 @@ The [shared editor reference](shared-editor.md) describes the conversion format 
 
 Click a row background to select a task, or click its title to edit. The footer shows your mode. Open **Shortcuts** for the key reference.
 
-On a desktop, hover over a task or select it to see its actions. Use **+ Next** and **+ Child** to grow the tree, **+ Tool** to assign tools, and **↗** to focus on a subtree. Narrow rows use icons for these actions. Breadcrumbs return to an ancestor or **All tasks**.
+Click the left handle to expand a branch or check a leaf. Hold it for half a second to preview completion, then release to apply it. Checking a task checks its descendants. Reopening it leaves its descendants checked.
 
-The left handle combines three actions:
+**Drag the handle** to move the subtree. An insertion line marks a gap between tasks. A highlighted task accepts the subtree as its first child. Moving after a hold cancels the completion preview and starts dragging. Press Escape to cancel a drag.
 
-- **Click:** expand or collapse a branch; check or uncheck a leaf.
-- **Hold:** preview completion after half a second, then release to apply it. Checking a task checks its descendants; unchecking changes only that task.
-- **Drag:** move the subtree. Moving after a hold cancels the completion preview and starts dragging. An insertion line shows placement before or after a subtree; a highlighted row shows placement inside it. Escape cancels the drag.
+A strip appears while you drag. Drop the task on one of these targets to act on it directly.
 
-The right-edge arrow slides the row aside to reveal **Delete cell** (promote its children in place) and **Delete subtree**, without shifting other rows. If a move takes a task outside the current view, **Go to moved node** reveals it.
+| Target | Result |
+| --- | --- |
+| Tool tag | **+** assigns the tool and **−** removes it. Hold near either end of the tag list to scroll. |
+| New tool | Type a name and press Enter to create and assign it. |
+| Focus subtree | Show this branch. Use the breadcrumbs or Escape to go back. |
+| Delete cell | Remove this task and promote its children in place. |
+| Delete subtree | Remove this task and its descendants. The target appears only for branches. |
+
+Both delete targets act on release. **Undo** restores the removed tasks. If a move takes a task outside the current view, **Go to moved node** reveals it.
 
 ### Appearance and language
 
@@ -83,6 +89,9 @@ Opening a tree or confirming an import folds checked branches whose descendants 
 | Navigation | Ctrl + ↑ / ↓ | Move subtree among siblings |
 | Navigation | Ctrl + ← / → | Outdent / indent selected subtree |
 | Navigation | Space | Toggle completion |
+| Navigation | T | Open the tool picker for multiple assignments |
+| Navigation | F | Focus the selected subtree |
+| Navigation | Shift+Delete | Delete only the selected cell and promote its children |
 | Navigation | Backspace | Delete selected task and subtree immediately; Undo restores them |
 | Navigation | Delete | Delete, with confirmation for descendants |
 | Navigation | Ctrl/Cmd + C / X / V | Copy selection / prepare cut / paste after active task |
@@ -121,10 +130,10 @@ Ctrl/Cmd+X starts a **pending cut**: dashed outlines mark the source subtrees, w
 
 Pending cuts belong to the current editor session. Pasting into another application or another Branchfold window copies the clipboard content; it cannot delete the source in this window. The source remains marked until cancelled. Repeated pastes after a completed move create copies. When a browser supplies only plain text, matching the pending Markdown identifies the move; cancel the pending cut first if you want that same text pasted as a copy.
 
-Text fields retain native text clipboard and undo. Clipboard Markdown also works with other editors; external checklist Markdown can be pasted up to 2 MB. Row actions and dragging within a tree operate on the active cell. Copy, cut, and dragging to a workspace use the selection. Dropping A inside B makes A the **first child** of B.
+Text fields retain native text clipboard and undo. Clipboard Markdown also works with other editors; external checklist Markdown can be pasted up to 2 MB. The action strip and moves within a tree operate on the dragged task. Copy, cut, and dragging to a workspace use the selection. Dropping A inside B makes A the **first child** of B.
 
 ## Child creation shortcuts
 
-In title editing, **Ctrl+Enter** creates the first child and **Ctrl+Alt+Enter** creates the last child. In navigation, **C** creates the first child and **Alt+C** creates the last child. The parent expands and the new child’s title receives editing focus. Each insertion is undoable. Plain Enter keeps its existing behavior, and IME confirmation does not create tasks. The **+ Child** button continues to append a child.
+In title editing, **Ctrl+Enter** creates the first child and **Ctrl+Alt+Enter** creates the last child. In navigation, **C** creates the first child and **Alt+C** creates the last child. The parent expands and the new child’s title receives editing focus. Each insertion is undoable. Plain Enter keeps its existing behavior, and IME confirmation does not create tasks.
 
 The deadline system is retired. Legacy `deadline` comment fields and JSON properties are ignored, including invalid date values; tool labels and other metadata remain supported. Opening a Markdown file leaves its source unchanged. Checklist exports and explicit saves omit deadline fields.

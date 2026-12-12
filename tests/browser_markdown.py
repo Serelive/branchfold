@@ -84,7 +84,7 @@ assert stored()[0]['title'] == 'Parent edited'
 button('Node control Parent edited')
 assert js('return document.querySelectorAll("input[data-node-id]").length') == 2
 button('Node control Parent edited')
-button('Focus subtree Parent edited')
+keys('f')
 assert js('return document.querySelectorAll("input[data-node-id]").length') == 2
 button('All tasks')
 # Append roots with distinct IDs; repeated imports must not collide.

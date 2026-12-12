@@ -81,20 +81,20 @@ assert js('return document.querySelector("[data-row-id=last]")') is not None
 expanded=js('const e=document.querySelector(".expansion-marker"),r=e.getBoundingClientRect();return {w:r.width,h:r.height}')
 assert abs(expanded['w']-3)<.1 and abs(expanded['h']-18)<.1
 assert stored()==tree
-button('Unchecked branch bars')
 assert js('return document.querySelector("[data-row-id=path] .expansion-marker")') is None
+button('Unchecked branch bars')
+assert js('return document.querySelector("[data-row-id=path] .expansion-marker")') is not None
 assert js('return document.querySelector("[data-row-id=root] .expansion-marker")') is not None
 assert js('return getComputedStyle(document.querySelector(".expansion-marker")).borderRadius')=='0px'
 button('Unchecked branch bars')
-positions=js('return [...document.querySelectorAll(".row-shell")].map(e=>e.getBoundingClientRect().top)')
-click('button[aria-label="Actions for root"]');time.sleep(.25)
-assert positions==js('return [...document.querySelectorAll(".row-shell")].map(e=>e.getBoundingClientRect().top)')
-assert js('return [...document.querySelector(".row-shell.revealed .action-panel").children].map(e=>e.textContent)')==['Delete cell','Delete subtree']
+assert js('return [...document.querySelectorAll(".node")].every(e=>e.querySelectorAll("button").length===1)')
 (ARTIFACTS/'website-refinements.png').write_bytes(base64.b64decode(req('/screenshot')))
-button('Delete cell');assert [n['id'] for n in stored()]==['before','path','after','other']
+js('document.querySelector("[data-row-id=root]").focus()')
+keys(('\ue008','\ue017'))
+assert [n['id'] for n in stored()]==['before','path','after','other']
 button('Undo');assert stored()==tree
 req('/window/rect',{'width':500,'height':844})
-click('button[aria-label="Actions for root"]');time.sleep(.25)
-button('Delete subtree');button('Delete with descendants');assert stored()==[tree[1]]
+js('document.querySelector("[data-row-id=root]").focus()')
+keys('\ue017');button('Delete with descendants');assert stored()==[tree[1]]
 button('Undo');assert stored()==tree
-print('Website tray, promotion/subtree deletion, undo, checked-parent indicators, expansion and narrow layout passed.')
+print('Website promotion/subtree deletion, undo, checked-parent indicators, expansion and narrow layout passed.')

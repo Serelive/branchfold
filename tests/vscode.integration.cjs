@@ -48,10 +48,10 @@ exports.run = async function () {
           await waitFor(() => !document.querySelector('.queue-link'));
           document.querySelector('.queue-trigger').click();
           await waitFor(() => !document.querySelector('.time-queue'));
-          const focusChild = document.querySelector('button[aria-label="Focus subtree Child"]');
-          if (!focusChild?.closest('.node') || focusChild.textContent !== '↗' || !focusChild.getClientRects().length) throw new Error('Focus must be a visible row arrow');
-          if (document.querySelector('button[aria-label="Assign tools to Original"]').textContent !== '+ Tool') throw new Error('Tool label spacing');
-          focusChild.click();
+          const focusChild = document.querySelector('[role="treeitem"][aria-label="Child"]');
+          if (focusChild.querySelectorAll('button').length !== 1) throw new Error('Only the task handle should remain');
+          focusChild.focus();
+          focusChild.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
           await waitFor(() => !document.querySelector('[role="treeitem"][aria-label="Original"]'));
           document.querySelector('nav[aria-label="Subtree navigation"] button').click();
           await waitFor(() => document.querySelector('[role="treeitem"][aria-label="Original"]'));
@@ -75,9 +75,11 @@ exports.run = async function () {
           await new Promise(resolve => requestAnimationFrame(resolve));
           const badgeBox = badge.getBoundingClientRect(), titleBox = document.querySelector('input.title').getBoundingClientRect();
           if (badgeBox.width < 10 || (badgeBox.left < titleBox.right && badgeBox.top < titleBox.bottom)) throw new Error('Badge overlaps title in narrow layout');
-          document.querySelector('button[aria-label^="Assign tools to "]').scrollIntoView({ block: 'center' });
+          document.querySelector('[role="treeitem"][aria-label="Original"]').scrollIntoView({ block: 'center' });
           await new Promise(resolve => requestAnimationFrame(resolve));
-          document.querySelector('button[aria-label^="Assign tools to "]').click();
+          const originalRow = document.querySelector('[role="treeitem"][aria-label="Original"]');
+          originalRow.focus();
+          originalRow.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }));
           await waitFor(() => document.querySelector('[role="dialog"] [role="checkbox"]'));
           if (getComputedStyle(document.querySelector('.tool-choices')).display !== 'grid') throw new Error('Tool choices must form a vertical list');
           const toolInput = document.querySelector('[role="dialog"] [role="checkbox"]');
@@ -87,7 +89,7 @@ exports.run = async function () {
           if (popover.querySelector('input')) throw new Error('Create input must start hidden');
           await new Promise(resolve => setTimeout(resolve, 170));
           const popBox = popover.getBoundingClientRect();
-          const anchorBox = document.querySelector('button[aria-label^="Assign tools to "]').getBoundingClientRect();
+          const anchorBox = document.querySelector('[role="treeitem"][aria-label="Original"]').getBoundingClientRect();
           if (popBox.width > 250 || popBox.top >= anchorBox.top || popBox.bottom <= anchorBox.bottom) throw new Error('Popover geometry: ' + JSON.stringify({ pop: popBox.toJSON(), anchor: anchorBox.toJSON() }));
           toolInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await waitFor(() => !document.querySelector('[role="dialog"]'));

@@ -110,7 +110,7 @@ text('input[aria-label="JSON backup"]',str(backup));wait('document.querySelector
 req('/refresh',{});wait('document.querySelector("[data-row-id=a]") !== null');assert stored()==fixture
 print('Empty/nonempty import, cancellation, undo/redo and reload passed.')
 # Navigation context and deliberate parent deletion.
-click('button[aria-label="Focus subtree Alpha"]')
+js('document.querySelector("[data-row-id=a]").focus()');keys('f')
 click('input[data-node-id="c"]');keys(('\ue008','\ue004'))
 assert js('return document.querySelector("[data-node-id=b]")') is None
 assert js('return document.querySelector("[data-node-id=c]")') is None
@@ -151,13 +151,13 @@ load(fixture);before=stored();state=drag('button[aria-label="Node control Alpha"
 print('Cycle rejection:',state)
 # Focused-subtree drag after a child; moving a descendant to the view root boundary.
 focused=[{**fixture[0], 'children': [*fixture[0]['children'], {'id':'d','title':'Second child','done':False,'children':[]}]}, fixture[1]]
-load(focused);click('button[aria-label="Focus subtree Alpha"]')
+load(focused);js('document.querySelector("[data-row-id=a]").focus()');keys('f')
 state=drag('button[aria-label="Node control Child"]','[data-row-id=a]',.9)
 assert [n['id'] for n in stored()]==['a','c','b']
 assert js('return document.querySelector("[data-node-id=b]")') is None
 button('Undo');assert stored()==focused
 print('Focused view drag and undo passed.')
-load(fixture);click('button[aria-label="Focus subtree Child"]');assert 'Alpha' in js('return document.querySelector("nav").textContent');assert 'Child' in js('return document.querySelector("nav").textContent')
+load(fixture);js('document.querySelector("[data-row-id=c]").focus()');keys('f');assert 'Alpha' in js('return document.querySelector("nav").textContent');assert 'Child' in js('return document.querySelector("nav").textContent')
 keys('\ue00c');assert js('return document.querySelector("nav button[aria-current]").textContent')=='Alpha'
 print('Ancestor breadcrumbs and Escape passed.')
 load(fixture)
@@ -215,7 +215,7 @@ def check_alignment():
 check_alignment()
 (ARTIFACTS/'hierarchy-desktop.png').write_bytes(base64.b64decode(req('/screenshot')))
 click('button[aria-label="Node control Plan the session"]');wait('document.querySelector("[data-row-id=plan]").getAttribute("aria-expanded") === "false"');check_alignment()
-click('button[aria-label="Focus subtree Prepare materials"]');check_alignment()
+js('document.querySelector("[data-row-id=materials]").focus()');keys('f');check_alignment()
 req('/window/rect',{'width':390,'height':844});load(hierarchy);check_alignment()
 print('Guide/anchor alignment passed at nested levels, with collapse, subtree focus and narrow viewport.')
 
@@ -250,28 +250,42 @@ assert stored()[0]['children'][0]['done'] is False
 button('Undo');assert stored()==fixture
 assert js('return [...document.querySelectorAll("button")].find(b=>b.textContent==="Undo").disabled')
 print('Held preview cancels into subtree attachment with no extra completion history.')
-# Actions slide over a fixed-height row; other rows keep their position.
+# Drag-only commands keep the outline still and preserve its normal handle gestures.
+def drop_action(action, cancel=False):
+ def mouse(*actions):
+  req('/actions',{'actions':[{'type':'pointer','id':'mouse','parameters':{'pointerType':'mouse'},'actions':list(actions)}]})
+ handle = js('return document.querySelector("[data-row-id=a] .node-control")')
+ positions = js('return [...document.querySelectorAll(".row-shell")].map(e=>e.getBoundingClientRect().top)')
+ mouse({'type':'pointerMove','duration':0,'origin':handle,'x':0,'y':0},{'type':'pointerDown','button':0},
+       {'type':'pointerMove','duration':90,'origin':'pointer','x':24,'y':0})
+ wait('document.querySelector(".drag-actions")')
+ assert positions == js('return [...document.querySelectorAll(".row-shell")].map(e=>e.getBoundingClientRect().top)')
+ target = js('return [...document.querySelectorAll("[data-task-drop]")].find(e=>e.dataset.taskDrop===arguments[0])',action)
+ mouse({'type':'pointerMove','duration':160,'origin':target,'x':0,'y':0})
+ assert js('return document.querySelector("[data-over]")?.dataset.taskDrop') == action
+ if action == 'cell':
+  (ARTIFACTS/'drag-actions.png').write_bytes(base64.b64decode(req('/screenshot')))
+ if cancel: keys('\ue00c')
+ mouse({'type':'pointerUp','button':0})
+ assert js('return !document.querySelector(".drag-actions")')
 load(fixture)
-positions=js('return [...document.querySelectorAll(".row-shell")].map(e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height}))')
-click('button[aria-label="Actions for Alpha"]')
-wait('document.querySelector(".row-shell.revealed") !== null')
-req('/actions',{'actions':[{'type':'key','id':'keys','actions':[{'type':'pause','duration':250}]}]})
-assert positions==js('return [...document.querySelectorAll(".row-shell")].map(e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height}))')
-assert js('return document.querySelector("[data-row-id=a]").getBoundingClientRect().left < document.querySelector(".row-shell").getBoundingClientRect().left')
-(ARTIFACTS/'revealed-actions.png').write_bytes(base64.b64decode(req('/screenshot')))
-button('Delete cell');assert [n['id'] for n in stored()]==['c','b'];button('Undo');assert stored()==fixture
-assert js('return document.querySelector(".row-shell.revealed")') is None
-click('button[aria-label="Actions for Beta"]');keys('\ue00c');assert js('return document.querySelector(".row-shell.revealed")') is None
-print('Unified control long-press/click and fixed-layout slide actions passed.')
-
-load(hierarchy)
-(ARTIFACTS/'unified-controls.png').write_bytes(base64.b64decode(req('/screenshot')))
-req('/window/rect',{'width':500,'height':844});load(fixture)
-click('button[aria-label="Actions for Alpha"]')
-req('/actions',{'actions':[{'type':'key','id':'keys','actions':[{'type':'pause','duration':250}]}]})
-(ARTIFACTS/'revealed-actions-narrow.png').write_bytes(base64.b64decode(req('/screenshot')))
-button('Delete cell');assert [n['id'] for n in stored()]==['c','b']
-print('Narrow action tray remains usable.')
+assert js('return [...document.querySelectorAll(".node")].every(e=>e.querySelectorAll("button").length===1)')
+drop_action('tool:Notion'); assert stored()[0]['tool']=='Notion'
+drop_action('tool:Notion'); assert stored()==fixture
+drop_action('create')
+wait('document.activeElement.getAttribute("aria-label")==="New tool"')
+keys(*'Editor','\ue007')
+assert stored()[0]['tool']=='Editor'
+button('Undo'); assert stored()==fixture
+drop_action('focus'); assert js('return !document.querySelector("[data-row-id=b]")')
+keys('\ue00c')
+drop_action('subtree', True); assert stored()==fixture
+drop_action('subtree'); assert stored()==[fixture[1]]
+button('Undo'); assert stored()==fixture
+req('/window/rect',{'width':500,'height':844})
+drop_action('cell'); assert [n['id'] for n in stored()]==['c','b']
+button('Undo'); assert stored()==fixture
+print('Drag-only focus, tool toggling, creation, both deletes, cancellation and undo passed.')
 
 # Leaf clicks toggle; held subtree completion previews and commits atomically.
 subtree=[{'id':'a','title':'Alpha','done':False,'children':[
@@ -320,7 +334,7 @@ assert stored()==hierarchy
 (ARTIFACTS/'directory-guides.png').write_bytes(base64.b64decode(req('/screenshot')))
 click('button[aria-label="Node control Plan the session"]')
 assert js('return document.querySelector("[data-row-id=audience]")') is None
-click('button[aria-label="Focus subtree Prepare materials"]')
+js('document.querySelector("[data-row-id=materials]").focus()');keys('f')
 assert js('return document.querySelector("[data-row-id=materials]").getAttribute("aria-level")')=='1'
 req('/window/rect',{'width':500,'height':844})
 (ARTIFACTS/'directory-guides-narrow.png').write_bytes(base64.b64decode(req('/screenshot')))

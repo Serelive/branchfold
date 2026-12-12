@@ -2,7 +2,8 @@ import { selectedRoots, selectionRange } from './selection';
 import { TREE_CLIPBOARD_TYPE, CUT_CLIPBOARD_TYPE, readClipboardTree, pasteTree, moveSelection } from './clipboard';
 import ToolCatalogSettings from './ToolCatalogSettings';
 import { CATALOG_KEY, loadCatalog, mergeCatalog, discoverTools, rankedTools } from './toolCatalog';
-import { toolColor, taskTools, toolFields } from './toolAnnotation';
+import { toolColor, taskTools, toolFields, toolKey } from './toolAnnotation';
+import DragActions from './DragActions';
 import ToolEditor from './ToolEditor';
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import { addNode, updateNode, toggleCompletion, serializeForest, parseForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
@@ -126,9 +127,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const [selectionAnchor, setSelectionAnchor] = useState<string | null>(() => previous ? previous.selectionAnchor : selectedId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewRootId, setViewRootId] = useState<string | null>(previous?.viewRootId ?? null);
-  const toolAnchor = useRef<HTMLButtonElement | null>(null);
-  const [toolId, setToolId] = useState<string | null>(null);
-  const [actionsId, setActionsId] = useState<string | null>(null);
+  const [toolEditor, setToolEditor] = useState<{ id: string; anchor: HTMLElement; create: boolean } | null>(null);
+  const [action, setAction] = useState<string>();
   const suppressControlClick = useRef<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [queueDrag, setQueueDrag] = useState<QueueEntry | null>(null);
@@ -165,6 +165,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const shown = scope ? [scope] : displayForest;
   const selectedPath = new Set(selectedId ? nodePath(shown, selectedId).map(node => node.id) : []);
   const visible = visibleNodes(shown, collapsed);
+  const dragged = draggedId ? findNode(forest, draggedId) : undefined;
   const deletion = pendingDelete ? findNode(forest, pendingDelete) : undefined;
 
   useEffect(() => {
@@ -193,7 +194,17 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         const strip = hit?.closest('.space-strip');
         const queue = hit?.closest<HTMLElement>('.queue-days');
         const tabs = strip?.querySelector<HTMLElement>('.space-tabs');
-        if (queue) {
+        const dock = hit?.closest('.drag-actions');
+        if (dock) {
+          const tools = hit?.closest<HTMLElement>('.drag-tools');
+          if (tools && tools.scrollWidth > tools.clientWidth) {
+            const { left, right } = tools.getBoundingClientRect();
+            if (x < left + 20 || x > right - 20) {
+              tools.scrollLeft += x < left + 20 ? -4 : 4;
+              previewDrop(x, y);
+            }
+          }
+        } else if (queue) {
           const { top, bottom } = queue.getBoundingClientRect();
           const edge = Math.min(36, queue.clientHeight / 5);
           if (y < top + edge || y > bottom - edge) {
@@ -285,12 +296,11 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     setForest(state.forest); setViewRootId(state.viewRootId); setCollapsed(state.collapsed);
     setSelectedIds(state.selectedIds); setSelectionAnchor(state.selectionAnchor);
     setEditingId(null); setSelectedId(state.selectedId); setMovedId(null); setPendingDelete(null);
-    setActionsId(null); setPendingCut(null); setTransfer(null);
+    setPendingCut(null); setTransfer(null);
     setFocusRequest({ id: state.selectedId ?? '', edit: false });
   }
   function moveToWorkspace(id: string, destination: string) {
     if (!space || destination === spaceId) return;
-    setActionsId(null);
     try {
       if (saveError) throw new Error();
       const ids = selectedIds.has(id) ? selectedIds : new Set([id]);
@@ -330,7 +340,6 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     setFuture([]); save(next); setNotice('');
   }
   function focus(id: string, edit = false) {
-    setActionsId(null);
     setSelectedIds(new Set([id])); setSelectionAnchor(id);
     setSelectedId(id); setEditingId(edit ? id : null); setFocusRequest({ id, edit });
   }
@@ -466,7 +475,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const origin = event.target as HTMLElement | null;
     if (document.activeElement?.closest('.space-switcher')) return;
     const target = editor.current?.contains(origin) || origin?.closest('.toolbar') ? origin : document.activeElement;
-    if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolId || pendingDelete || pendingImport !== null ||
+    if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolEditor || pendingDelete || pendingImport !== null ||
         !inEditor(target)) return;
     const id = target.closest<HTMLElement>('[data-row-id]')?.dataset.rowId ?? selectedId;
     if (operation !== 'paste' && !id) return;
@@ -516,7 +525,6 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       return;
     }
     if (pendingCut && event.key === 'Escape' && !composing.current) { event.preventDefault(); setPendingCut(null); setNotice('Cut cancelled.'); return; }
-    if (actionsId && event.key === 'Escape') { event.preventDefault(); focus(actionsId); return; }
     if (initial.error || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const target = event.target as HTMLElement;
     const row = target.closest<HTMLElement>('[data-row-id]');
@@ -535,7 +543,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       }
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z') {
-      if ((inEditor(target) || target.closest('.time-queue button')) && !toolId) {
+      if ((inEditor(target) || target.closest('.time-queue button')) && !toolEditor) {
         event.preventDefault(); restore(event.shiftKey ? 'redo' : 'undo');
       }
       return; // Text controls retain native undo.
@@ -608,12 +616,37 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         event.currentTarget.querySelector<HTMLButtonElement>('.space-tabs [data-space-id]')?.focus();
         break;
       }
+      case 'f': case 'F': event.preventDefault(); zoom(id); break;
+      case 't': case 'T': event.preventDefault(); setToolEditor({ id, anchor: target, create: false }); break;
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
       case 'c': case 'C': event.preventDefault(); create(id, undefined, true); break;
       case ' ': event.preventDefault(); change(toggleCompletion(forest, id)); break;
       case 'Backspace': event.preventDefault(); remove(id, backwardBackspace.current); break;
-      case 'Delete': event.preventDefault(); requestDelete(id); break;
+      case 'Delete':
+        event.preventDefault();
+        if (event.shiftKey) remove(id, false, true); else requestDelete(id);
+        break;
       case 'Escape': if (viewRootId) { event.preventDefault(); zoom(nodeLocation(forest, viewRootId)?.parentId ?? null); } break;
+    }
+  }
+  function assignTools(id: string, tools: string[]) {
+    change(updateNode(forest, id, node => {
+      const { tool, tools: previous, ...rest } = node;
+      return { ...rest, ...toolFields(tools) };
+    }));
+    setToolEditor(null);
+    focus(id);
+  }
+
+  function dropAction(id: string, action: string, anchor: HTMLElement) {
+    if (action === 'focus') zoom(id);
+    else if (action === 'cell' || action === 'subtree') remove(id, false, action === 'cell');
+    else if (action === 'create') setToolEditor({ id, anchor, create: true });
+    else if (action.startsWith('tool:')) {
+      const name = action.slice(5);
+      const tools = taskTools(findNode(forest, id)!);
+      const rest = tools.filter(tool => toolKey(tool) !== toolKey(name));
+      assignTools(id, rest.length === tools.length ? [...tools, name] : rest);
     }
   }
   function previewDrop(x: number, y: number) {
@@ -621,6 +654,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const target = queueTarget(hit, y);
     setQueueDrop(old => old?.day === target?.day && old?.slot === target?.slot ? old : target);
     if (pointer.current?.entry) return { target };
+    const action = hit?.closest<HTMLElement>('[data-task-drop]')?.dataset.taskDrop;
+    setAction(action);
     const destination = hit?.closest<HTMLElement>('[data-space-id]')?.dataset.spaceId;
     setDropSpace(destination && destination !== spaceId ? destination : null);
     const tail = hit?.closest<HTMLElement>('[data-tail-id]');
@@ -637,7 +672,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     if (next?.id !== dropRef.current?.id || next?.position !== dropRef.current?.position) {
       dropRef.current = next; setDrop(next);
     }
-    return { destination, target };
+    return { destination, target, action };
   }
   function pointerDown(event: PointerEvent, id: string, entry?: QueueEntry) {
     if (event.button !== 0) return;
@@ -650,7 +685,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       return;
     }
     if ((space || queueOpen) && selectedIds.has(id) && selectedIds.size > 1) {
-      setActionsId(null); setEditingId(null); setSelectedId(id); setFocusRequest({ id, edit: false });
+      setEditingId(null); setSelectedId(id); setFocusRequest({ id, edit: false });
     } else focus(id);
   }
   function pointerMove(event: PointerEvent, forceDrag = false) {
@@ -665,15 +700,16 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   }
   function endDrag() {
     pointer.current = null; dropRef.current = null;
-    setDraggedId(null); setDrop(null); setDropSpace(null); setQueueDrop(null); setQueueDrag(null);
+    setDraggedId(null); setAction(undefined); setDrop(null); setDropSpace(null); setQueueDrop(null); setQueueDrag(null);
   }
   function pointerUp(event: PointerEvent) {
     const current = pointer.current;
     if (current && !current.entry && !current.active && selectedIds.size > 1) focus(current.id);
     if (current?.active) {
-      const { destination, target: date } = previewDrop(event.clientX, event.clientY);
+      const { destination, target: date, action } = previewDrop(event.clientX, event.clientY);
       const target = dropRef.current;
-      if (date) arrangeQueue(date, current.entry);
+      if (action) dropAction(current.id, action, event.currentTarget as HTMLElement);
+      else if (date) arrangeQueue(date, current.entry);
       else if (destination) moveToWorkspace(current.id, destination);
       else if (!current.entry && target) applyMove(moveRelative(forest, current.id, target.id, target.position), current.id);
     }
@@ -684,7 +720,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const next = range ? selectionRange(visible, selectionAnchor ?? selectedId, id) : new Set(selectedIds);
     if (!range) { if (next.has(id)) next.delete(id); else next.add(id); }
     const primary = next.has(id) ? id : visible.find(node => next.has(node.id))?.id ?? null;
-    setSelectedIds(next); setSelectedId(primary); setEditingId(null); setActionsId(null);
+    setSelectedIds(next); setSelectedId(primary); setEditingId(null);
     if (!selectionAnchor) setSelectionAnchor(id);
     setFocusRequest({ id: primary ?? '', edit: false });
   }
@@ -698,13 +734,11 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       const label = node.title || t("untitled task");
       const closed = collapsed.has(node.id);
       const preview = drop?.id === node.id ? `drop-${drop.position}` : '';
-      const actionsOpen = actionsId === node.id;
-      const act = (action: () => void) => { setActionsId(null); action(); };
       const pathClass = selectedPath.has(node.id) ? `on-path ${node.id !== selectedId ? 'path-ancestor' : ''}` : '';
       return <li key={node.id} role="none" className={`branch ${preview} ${pathClass} ${level > 1 && index < pathIndex ? 'before-path' : ''}`}>
         <span className="tree-stem" aria-hidden="true" />
         <span className="tree-junction" aria-hidden="true" />
-        <div className={`row-shell ${actionsOpen ? 'revealed' : ''}`}>
+        <div className="row-shell">
         <div role="treeitem" aria-label={label} aria-level={level} aria-selected={selectedIds.has(node.id)}
           aria-expanded={node.children.length ? !closed : undefined} data-row-id={node.id}
           tabIndex={selectedId === node.id || (!selectedId && visible[0]?.id === node.id) ? 0 : -1}
@@ -738,18 +772,6 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
               onChange={event => change(updateNode(forest, node.id, n => ({ ...n, title: event.target.value })), node.id)} />
             {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
           </div>
-          <button className="row-action" aria-label={t('Add sibling after {title}', { title: label })} title={t("Add sibling (B in navigation)")} onClick={() => sibling(node.id)}><EditorIcon name="next" /><span>{t("+ Next")}</span></button>
-          <button className="row-action" aria-label={t('Add child to {title}', { title: label })} title={t("Add child at end (Alt+C in navigation)")} onClick={() => create(node.id)}><EditorIcon name="child" /><span>{t("+ Child")}</span></button>
-          <button className="row-action" title={t("Assign tools")} aria-label={t('Assign tools to {title}', { title: label })} aria-expanded={toolId === node.id} onClick={event => { toolAnchor.current = event.currentTarget; setActionsId(null); setEditingId(null); setToolId(toolId === node.id ? null : node.id); }}><EditorIcon name="tool" /><span>{t("+ Tool")}</span></button>
-          <button className="row-action" aria-label={t('Focus subtree {title}', { title: label })} title={t("Focus subtree")} onClick={() => zoom(node.id)}>↗</button>
-          <button className="actions-trigger" aria-label={`${actionsOpen ? t("Close") : t("Actions for")} ${label}`}
-            aria-expanded={actionsOpen} title={actionsOpen ? t("Close actions") : t("Reveal actions")}
-            onClick={() => setActionsId(actionsOpen ? null : node.id)}>{actionsOpen ? '›' : '‹'}</button>
-        </div>
-        <div className="action-panel" role="group" aria-label={t('Actions for {title}', { title: label })} aria-hidden={!actionsOpen} inert={!actionsOpen}
-          onFocusCapture={() => rowFocused(node.id)}>
-          <button className="danger" aria-label={t("Delete cell")} title={t("Delete only this cell; promote its children in place")} onClick={() => act(() => remove(node.id, false, true))}>{t("Delete cell")}</button>
-          <button className="danger" aria-label={t("Delete subtree")} title={t("Delete subtree")} onClick={() => act(() => requestDelete(node.id))}>{t("Delete subtree")}</button>
         </div>
         </div>
         {node.children.length > 0 && !closed && renderNodes(node.children, level + 1)}
@@ -796,9 +818,11 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         </SettingsPanel>
       </div>}
     </header>
-    {toolId && toolAnchor.current && <ToolEditor key={toolId} anchor={toolAnchor.current} initial={taskTools(findNode(forest, toolId) ?? {})} options={toolOptions} onCreate={name => setCatalog(current => mergeCatalog(current, [name]))}
-      onClose={(restoreFocus = true) => { setToolId(null); if (restoreFocus) toolAnchor.current?.focus(); }}
-      onSave={tools => { change(updateNode(forest, toolId, node => { const { tool: previous, tools: previousTools, ...rest } = node; return { ...rest, ...toolFields(tools) }; })); setToolId(null); focus(toolId); }} />}
+    {toolEditor && <ToolEditor key={toolEditor.id} anchor={toolEditor.anchor} createOnly={toolEditor.create}
+      initial={taskTools(findNode(forest, toolEditor.id) ?? {})} options={toolOptions}
+      onCreate={name => setCatalog(current => mergeCatalog(current, [name]))}
+      onClose={(restoreFocus = true) => { setToolEditor(null); if (restoreFocus) focus(toolEditor.id); }}
+      onSave={tools => assignTools(toolEditor.id, tools)} />}
     {host?.toolbar}
     {space && <div className={`space-strip ${draggedId ? 'receiving' : ''}`} role="group" aria-label={t('Switch workspace')}>
       <div className="space-tabs">
@@ -861,7 +885,13 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
           <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
           {!forest.length && <button onClick={() => markdownInput.current?.click()}>{t("Import from Markdown")}</button>}
         </div>
-        {draggedId && <p className="drag-status" role="status">{queueDrop ? t('Schedule on {day}', { day: queueDrop.day }) : dropSpace ? movePrompt : drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
+        {dragged && <DragActions node={dragged} options={toolOptions} target={action}
+          above={(pointer.current?.startY ?? 0) > innerHeight - 185}
+          status={action === 'cell' && dragged.children.length ? t('Keep children in place') :
+            action === 'subtree' ? t('Remove {count} tasks', { count: flatten([dragged]).length }) :
+            queueDrop ? t('Schedule on {day}', { day: queueDrop.day }) : dropSpace ? movePrompt :
+            drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) :
+            t('Drop to apply · Esc to cancel')} />}
       </section>
       {queueOpen && <TimeQueue {...queue} view={queueView} drop={queueDrop} dragging={queueDrag}
         foldedDays={foldedDays} onToggleDay={toggleDay}

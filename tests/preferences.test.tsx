@@ -33,7 +33,7 @@ it.each(['website', 'extension'])('keeps the panel closed, localizes UI and reme
   expect(screen.getByRole('heading', { name: '丛序' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '目录引导线' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByDisplayValue(nodes[0].title)).toBeTruthy();
-  expect(screen.getByRole('button', { name: `在“${nodes[0].title}”后添加同级任务` })).toBeTruthy();
+  expect(screen.getByRole('button', { name: `“${nodes[0].title}”的节点控件` })).toBeTruthy();
   fireEvent.keyDown(screen.getByRole('button', { name: '关闭设置' }), { key: 'Escape', isComposing: true });
   expect(screen.getByRole('button', { name: '设置' }).getAttribute('aria-expanded')).toBe('true');
   await user.keyboard('{Escape}');

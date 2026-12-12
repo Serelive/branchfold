@@ -111,7 +111,8 @@ assert js("""const row=document.querySelector('.node.active');
  const actions=[...row.querySelectorAll('button')];
  return badge.getBoundingClientRect().top >= input.getBoundingClientRect().bottom &&
    actions.every(button=>button.getBoundingClientRect().right<=row.getBoundingClientRect().right && getComputedStyle(button).opacity==='1')""")
-click('[aria-label="Assign tools to Prepare materials"]')
+js('document.querySelector(".node.active").focus()')
+keys('t')
 wait('document.querySelector(".tool-popover")')
 keys('\ue00c')
 click('.help summary')

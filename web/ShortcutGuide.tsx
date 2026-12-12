@@ -6,6 +6,7 @@ const groups = [
     ['Enter / F2', 'Edit title'], ['B', 'Add sibling'], ['C / Alt+C', 'First / last child'],
     ['↑ ↓', 'Select task'], ['← →', 'Fold / expand'], ['Space', 'Toggle completion'],
     ['Ctrl+↑ ↓', 'Move up / down'], ['Ctrl+← →', 'Outdent / indent'], ['Backspace', 'Delete subtree'],
+    ['T', 'Assign tools'], ['F', 'Focus subtree'], ['Shift+Delete', 'Delete cell'],
   ]],
   ['Editing', [
     ['Enter', 'Add sibling'], ['Ctrl+Enter', 'First child'], ['Ctrl+Alt+Enter', 'Last child'],
@@ -26,7 +27,7 @@ export default function ShortcutGuide() {
         <h3>{t(group)}</h3>
         <dl>{shortcuts.map(([keys, label]) => <div key={keys}><dt>{t(label)}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
       </section>)}
-      <p>{t('Drag a handle to move a subtree. Hold to check it and its descendants. Unchecking affects only the task itself.')}</p>
+      <p>{t('Drag a handle to move a subtree, assign tools, focus or delete. Hold to check it and its descendants. Unchecking affects only the task itself.')}</p>
       <p>{t('Cut moves tasks on paste. Esc cancels the cut. Use Cmd on Mac for selection, clipboard and undo. Undo keeps the last 100 changes in this session.')}</p>
     </div>
   </details>;

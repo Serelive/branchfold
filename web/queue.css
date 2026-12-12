@@ -8,7 +8,6 @@
   font-weight: 500;
 }
 .queue-trigger[aria-pressed=true] { background: var(--selection); color: var(--accent); border-color: var(--path); }
-.with-queue .drag-status { position: fixed; z-index: 6; max-width: 90vw; }
 main.with-queue { max-width: 1370px; }
 .with-queue .editor-layout {
   display: grid;

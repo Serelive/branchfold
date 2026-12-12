@@ -26,7 +26,7 @@ it('creates, renames, completes, restores and reopens a nested tree', async () =
   const root = screen.getByRole('textbox', { name: 'Task title' });
   expect(document.activeElement).toBe(root);
   await user.type(root, 'Launch');
-  await user.click(screen.getByRole('button', { name: 'Add child to Launch' }));
+  await user.keyboard('{Control>}{Enter}{/Control}');
   const child = screen.getAllByRole('textbox', { name: 'Task title' })[1];
   expect(document.activeElement).toBe(child);
   await user.type(child, 'Draft');
@@ -70,9 +70,23 @@ const fixture = [
   { id: 'b', title: 'Beta', done: false, children: [] },
 ];
 function seed() { localStorage.setItem(STORAGE_KEY, serializeForest(fixture)); }
-async function actions(user: ReturnType<typeof userEvent.setup>, title: string) {
-  const trigger = screen.queryByRole('button', { name: `Actions for ${title}` });
-  if (trigger) await user.click(trigger);
+async function navigate(user: ReturnType<typeof userEvent.setup>, title: string, keys: string) {
+  await user.click(screen.getByRole('treeitem', { name: title }));
+  await user.keyboard(keys);
+}
+
+async function dragToAction(user: ReturnType<typeof userEvent.setup>, title: string, action: string, cancel = false) {
+  const target = screen.getByRole('button', { name: 'Node control ' + title });
+  const hit = vi.spyOn(document, 'elementFromPoint').mockImplementation(() =>
+    document.querySelector(`[data-task-drop="${action}"]`));
+  await user.pointer({ target, keys: '[MouseLeft>]', coords: { clientX: 20, clientY: 20 } });
+  await user.pointer({ target, coords: { clientX: 40, clientY: 40 } });
+  await user.pointer({ target, coords: { clientX: 60, clientY: 60 } });
+  expect(document.querySelector('[data-over]')?.getAttribute('data-task-drop')).toBe(action);
+  if (cancel) await user.keyboard('{Escape}');
+  await user.pointer({ keys: '[/MouseLeft]' });
+  hit.mockRestore();
+  expect(document.querySelector('.drag-actions')).toBeNull();
 }
 
 it('moves by keyboard, preserves focus, and restores edits with undo and redo', async () => {
@@ -98,18 +112,14 @@ it('supports extension collapse, focus, keyboard reparent and subtree recovery',
   await fold(user, 'Alpha', false);
   expect(screen.queryByDisplayValue('Child')).toBeNull();
   await fold(user, 'Alpha', true);
-  await actions(user, 'Alpha');
-  await actions(user, 'Alpha');
-  await user.click(screen.getByRole('button', { name: 'Focus subtree Alpha' }));
+  await navigate(user, 'Alpha', 'f');
   expect(screen.queryByDisplayValue('Beta')).toBeNull();
   expect(screen.getByRole('navigation', { name: 'Subtree navigation' }).textContent).toContain('Alpha');
   await user.click(screen.getByRole('button', { name: 'All tasks' }));
   await user.click(screen.getByDisplayValue('Alpha'));
   await user.keyboard('{Escape}{Control>}{ArrowDown}{/Control}{Enter}{Tab}{Escape}');
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0].children[0].id).toBe('a');
-  // Moving remounts this row under its new parent, closing its details menu.
-  await actions(user, 'Alpha');
-  await user.click(within(screen.getByRole('group', { name: 'Actions for Alpha' })).getByRole('button', { name: 'Delete subtree' }));
+  await navigate(user, 'Alpha', '{Delete}');
   expect(screen.getByRole('region', { name: 'Delete confirmation' }).textContent).toContain('1 descendants');
   await user.click(screen.getByRole('button', { name: 'Delete with descendants' }));
   expect(screen.queryByDisplayValue('Alpha')).toBeNull();
@@ -195,8 +205,7 @@ it('ignores composition keys and normal text shortcuts, with explicit escape to 
 
 it('preserves subtree context and collapsed branches across outdent and undo', async () => {
   seed(); const user = userEvent.setup(); render(<App document={{ initialForest: fixture, onChange: nodes => localStorage.setItem(STORAGE_KEY, serializeForest(nodes)), onExport: vi.fn(), onSave: vi.fn(), status: '', toolbar: null }} />);
-  await actions(user, 'Alpha');
-  await user.click(screen.getByRole('button', { name: 'Focus subtree Alpha' }));
+  await navigate(user, 'Alpha', 'f');
   await user.click(screen.getByDisplayValue('Child'));
   await user.keyboard('{Shift>}{Tab}{/Shift}');
   expect(screen.queryByDisplayValue('Beta')).toBeNull();
@@ -428,17 +437,34 @@ it('previews the whole subtree without saving, cancels on drag, and commits as o
   expect(grandchild.getAttribute('aria-pressed')).toBe('true');
 });
 
-it('reveals only one action tray and closes it with Escape', async () => {
+it('keeps only the handle on each row and cancels destructive drops with Escape', async () => {
   seed(); const user = userEvent.setup(); render(<App />);
-  expect(screen.queryByRole('group', { name: 'Actions for Alpha' })).toBeNull();
-  await actions(user, 'Alpha');
-  expect(screen.getByRole('group', { name: 'Actions for Alpha' })).toBeTruthy();
-  await actions(user, 'Beta');
-  expect(screen.queryByRole('group', { name: 'Actions for Alpha' })).toBeNull();
-  expect(screen.getByRole('group', { name: 'Actions for Beta' })).toBeTruthy();
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('group', { name: 'Actions for Beta' })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Beta' }));
+  for (const row of screen.getAllByRole('treeitem')) expect(within(row).getAllByRole('button')).toHaveLength(1);
+  expect(document.querySelector('.drag-actions')).toBeNull();
+  await dragToAction(user, 'Alpha', 'subtree', true);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes).toEqual(fixture);
+  await dragToAction(user, 'Alpha', 'subtree');
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes).toEqual([fixture[1]]);
+  expect(screen.queryByRole('region', { name: 'Delete confirmation' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes).toEqual(fixture);
+});
+
+it('toggles individual tools by drag, creates a tool with Enter and preserves existing tags', async () => {
+  seed(); const user = userEvent.setup(); render(<App />);
+  await dragToAction(user, 'Beta', 'tool:Notion');
+  await dragToAction(user, 'Beta', 'tool:ChatGPT');
+  const tags = () => Array.from(document.querySelectorAll('.node .tool-badge'), el => el.textContent);
+  expect(tags()).toEqual(['Notion', 'ChatGPT']);
+  await dragToAction(user, 'Beta', 'tool:Notion');
+  expect(tags()).toEqual(['ChatGPT']);
+  await dragToAction(user, 'Beta', 'create');
+  expect(document.activeElement).toBe(screen.getByLabelText('New tool'));
+  await user.keyboard('Paper notes{Enter}');
+  expect(tags()).toEqual(['ChatGPT', 'Paper notes']);
+  await user.keyboard('{Control>}z{/Control}');
+  expect(tags()).toEqual(['ChatGPT']);
+  expect(screen.getByLabelText('Node control Beta').getAttribute('aria-pressed')).toBe('false');
 });
 
 it('tracks the selected ancestor path separately from passing sibling trunks', async () => {
@@ -450,8 +476,7 @@ it('tracks the selected ancestor path separately from passing sibling trunks', a
   expect(onPath()).toEqual(['Root', 'Branch', 'Target']);
   expect(screen.getByDisplayValue('Earlier').closest('.branch')!.classList.contains('before-path')).toBe(true);
   expect(screen.getByDisplayValue('Other').closest('.branch')!.classList.contains('on-path')).toBe(false);
-  await actions(user, 'Branch');
-  await user.click(screen.getByRole('button', { name: 'Focus subtree Branch' }));
+  await navigate(user, 'Branch', 'f');
   await user.click(screen.getByDisplayValue('Target'));
   expect(onPath()).toEqual(['Branch', 'Target']);
   await openSettings(user);
@@ -460,14 +485,10 @@ it('tracks the selected ancestor path separately from passing sibling trunks', a
 });
 
 
-it('deletes only a website cell in place, restores it with undo, and keeps the tray minimal', async () => {
+it('focuses by drag and promotes children in place with undo', async () => {
   seed(); const user = userEvent.setup(); render(<App />);
-  await actions(user, 'Alpha');
-  await user.click(screen.getByRole('button', { name: 'Focus subtree Alpha' }));
-  await actions(user, 'Alpha');
-  const tray = screen.getByRole('group', { name: 'Actions for Alpha' });
-  expect(within(tray).getAllByRole('button').map(b => b.textContent)).toEqual(['Delete cell', 'Delete subtree']);
-  await user.click(within(tray).getByRole('button', { name: 'Delete cell' }));
+  await dragToAction(user, 'Alpha', 'focus');
+  await navigate(user, 'Alpha', '{Shift>}{Delete}{/Shift}');
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes.map((n: {id: string}) => n.id)).toEqual(['c', 'b']);
   expect(screen.getByRole('treeitem', { name: 'Child' }).getAttribute('aria-level')).toBe('1');
   await user.click(screen.getByRole('button', { name: 'Undo' }));
@@ -512,8 +533,6 @@ it.each(['website', 'extension'])('toggles unchecked bars independently and prom
   const onChange = vi.fn(), onSave = vi.fn();
   localStorage.setItem(STORAGE_KEY, serializeForest(nodes));
   render(<App document={mode === 'extension' ? { initialForest: nodes, onChange, onSave, onExport: vi.fn(), status: '', toolbar: null } : undefined} />);
-  expect(screen.getByRole('button', { name: 'Focus subtree Unchecked' }).textContent).toBe('↗');
-  expect(screen.getByRole('button', { name: 'Assign tools to Unchecked' }).textContent).toBe('+ Tool');
   const marker = (title: string) => screen.getByRole('button', { name: `Node control ${title}` }).querySelector('.expansion-marker');
   expect(marker('Unchecked')).toBeNull(); expect(marker('Checked')).toBeTruthy();
   await openSettings(user);
@@ -523,10 +542,7 @@ it.each(['website', 'extension'])('toggles unchecked bars independently and prom
   await openSettings(user);
   await user.click(screen.getByRole('button', { name: 'Unchecked branch bars' }));
   expect(marker('Unchecked')).toBeNull();
-  await actions(user, 'Unchecked');
-  const tray = screen.getByRole('group', { name: 'Actions for Unchecked' });
-  expect(within(tray).getAllByRole('button').map(b => b.textContent)).toEqual(['Delete cell', 'Delete subtree']);
-  await user.click(within(tray).getByRole('button', { name: 'Delete cell' }));
+  await dragToAction(user, 'Unchecked', 'cell');
   expect(screen.getByRole('treeitem', { name: 'Leaf' }).getAttribute('aria-level')).toBe('1');
   expect(onSave).not.toHaveBeenCalled();
   if (mode === 'extension') {
@@ -568,7 +584,7 @@ it.each(['website', 'extension'])('edits, clears and undoes tool labels in the %
   localStorage.setItem(STORAGE_KEY, serializeForest(nodes));
   render(<App document={mode === 'extension' ? { initialForest: nodes, onChange, onSave, onExport: vi.fn(), status: '', toolbar: null } : undefined} />);
   expect(document.querySelector('.node .tool-badge')?.textContent).toBe('ChatGPT');
-  await user.click(screen.getByRole('button', { name: 'Assign tools to Task' }));
+  await navigate(user, 'Task', 't');
   expect(screen.queryByRole('textbox', { name: 'New tool' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Create' }));
   const input = screen.getByRole('textbox', { name: 'New tool' });
@@ -579,7 +595,7 @@ it.each(['website', 'extension'])('edits, clears and undoes tool labels in the %
   expect(document.querySelector('.node .tool-badge')?.textContent).toBe('工具');
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(document.querySelector('.node .tool-badge')?.textContent).toBe('ChatGPT');
-  await user.click(screen.getByRole('button', { name: 'Assign tools to Task' }));
+  await navigate(user, 'Task', 't');
   await user.click(screen.getByRole('checkbox', { name: 'ChatGPT' }));
   await user.click(screen.getByRole('button', { name: 'Apply' }));
   expect(document.querySelector('.node .tool-badge')).toBeNull();
@@ -593,7 +609,7 @@ it('assigns several tools and persists a manually ordered catalog separately fro
   const user = userEvent.setup();
   localStorage.setItem(STORAGE_KEY, serializeForest([{ id: 'a', title: 'Task', done: false, tools: ['Imported', 'Notion'], children: [] }]));
   const view = render(<App />);
-  await user.click(screen.getByRole('button', { name: 'Assign tools to Task' }));
+  await navigate(user, 'Task', 't');
   for (const name of ['Imported', 'Notion', 'VSCode', 'Obsidian', 'ChatGPT']) expect(screen.getByRole('checkbox', { name })).toBeTruthy();
   await user.click(screen.getByRole('checkbox', { name: 'VSCode' }));
   await user.click(screen.getByRole('button', { name: 'Create' }));
@@ -606,19 +622,16 @@ it('assigns several tools and persists a manually ordered catalog separately fro
   await user.click(screen.getByRole('button', { name: 'Move tool Custom up' }));
   const order = screen.getAllByRole('button', { name: /^Edit tool / }).map(el => el.textContent);
   view.unmount(); render(<App />);
-  await user.click(screen.getByRole('button', { name: 'Assign tools to Task' }));
+  await navigate(user, 'Task', 't');
   expect(screen.getAllByRole('checkbox').map(el => el.textContent!.slice(1))).toEqual(order);
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByRole('button', { name: 'Focus subtree Task' }).textContent).toBe('↗');
-  expect(screen.getByRole('button', { name: 'Assign tools to Task' }).textContent).toBe('+ Tool');
-  expect(screen.getByRole('button', { name: 'Actions for Task' }).getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByRole('button', { name: 'Tool' })).toBeNull();
 });
 
 it('opens a local tag chooser, reveals Create input on demand, and dismisses outside without applying', async () => {
   const user = userEvent.setup(); seed(); render(<App />);
-  const trigger = screen.getByRole('button', { name: 'Assign tools to Alpha' });
-  await user.click(trigger);
+  const trigger = screen.getByRole('treeitem', { name: 'Alpha' });
+  await navigate(user, 'Alpha', 't');
   const panel = screen.getByRole('dialog', { name: 'Assign tools' });
   expect(panel.getAttribute('aria-modal')).toBeNull();
   expect(document.querySelector('.tool-editor-backdrop')).toBeNull();
@@ -630,7 +643,7 @@ it('opens a local tag chooser, reveals Create input on demand, and dismisses out
   expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New tool' }));
   await user.keyboard('{Escape}');
   expect(document.activeElement).toBe(trigger);
-  await user.click(trigger);
+  await navigate(user, 'Alpha', 't');
   await user.click(screen.getByRole('button', { name: /Add root task/ }));
   expect(screen.queryByRole('dialog', { name: 'Assign tools' })).toBeNull();
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0].tool).toBeUndefined();

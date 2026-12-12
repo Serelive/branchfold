@@ -1,0 +1,38 @@
+import { useUI } from './preferences';
+import { taskTools, toolColor, toolKey, uniqueTools } from './toolAnnotation';
+import type { TaskNode } from './tree';
+import EditorIcon from './EditorIcon';
+
+type Props = {
+  node: TaskNode;
+  options: string[];
+  target?: string;
+  above: boolean;
+  status: string;
+};
+
+export default function DragActions({ node, options, target, above, status }: Props) {
+  const { t } = useUI();
+  const assigned = new Set(taskTools(node).map(toolKey));
+  const tools = uniqueTools([...options, ...taskTools(node)]);
+  const zone = (action: string) => ({
+    'data-task-drop': action,
+    'data-over': target === action || undefined,
+  });
+  return <div className={`drag-actions${above ? ' above' : ''}`} role="group" aria-label={t('Drop targets')}>
+    <div className="drag-tools">
+      {tools.map(name => {
+        const remove = assigned.has(toolKey(name));
+        return <span key={name} {...zone('tool:' + name)} className={`tool-badge tool-color-${toolColor(name)}`}
+          title={name}>{remove ? '−' : '+'} {name}</span>;
+      })}
+      <span {...zone('create')} className="create-tool"><EditorIcon name="tool" />{t('New tool')}</span>
+    </div>
+    <div className="drag-commands">
+      <span {...zone('focus')}>↗ {t('Focus subtree')}</span>
+      <span {...zone('cell')} className="danger">{t('Delete cell')}</span>
+      {!!node.children.length && <span {...zone('subtree')} className="danger">{t('Delete subtree')}</span>}
+    </div>
+    <p className="drag-status" role="status">{status}</p>
+  </div>;
+}

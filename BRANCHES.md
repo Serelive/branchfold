@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b5 — review the shared time queue. Next, try dragging between a long outline and a busy day on a touch device.
+Current focus: review drag actions in the shared editor. Next, try the tool strip and queue with a long outline on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -73,3 +73,8 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Persist dates and positions in Markdown and JSON with undo and redo
   - [x] Verify 128 automated tests, both builds, Firefox dragging and reload, and VS Code integration
   - [x] Complete and reopen queued tasks across workspaces and in VS Code. Verify 130 tests, both builds, Firefox gestures and VS Code undo.
+
+- [x] Replace row commands with [drag actions](web/DragActions.tsx) in both hosts
+  - [x] Drop onto tool tags, focus a subtree, or delete a cell or branch with undo
+  - [x] Keep sibling and child shortcuts and add keyboard access to tools, focus and cell deletion
+  - [x] Verify 131 automated tests, both builds, six Firefox suites and VS Code integration
