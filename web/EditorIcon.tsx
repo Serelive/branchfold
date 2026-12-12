@@ -1,4 +1,5 @@
 const paths = {
+  queue: 'M7 3v4m10-4v4M4 5h16v16H4zM4 10h16M8 14h8M8 17h5',
   branch: 'M5 20V6m0 9h5a6 6 0 0 0 6-6M5 11a5 5 0 0 0 5-5V3H5v3m11 3a5 5 0 0 1 5-5v5h-5Z',
   undo: 'm8 5-5 5 5 5M3 10h11a6 6 0 0 1 6 6v2',
   redo: 'm16 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v2',

@@ -1,5 +1,15 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'Queue': '日程', 'Time queue': '日程队列', 'Today': '今天', 'Jump to date': '跳转到日期',
+  'Previous week': '上一周', 'Next week': '下一周', 'Next six weeks': '接下来六周',
+  'Drag handles to a date or between tasks. + adds the selection.': '拖动图标到日期或任务之间。点 + 添加选中任务。',
+  'Drag to move · Ctrl + ↑ / ↓ to reorder': '拖动调整日期或顺序 · Ctrl + ↑ / ↓ 排序',
+  'Move {title} in queue': '移动日程中的“{title}”', 'View {title}': '查看“{title}”',
+  'Queue change failed. Check workspace storage and reload before retrying.': '未能保存日程。请检查工作区存储并刷新页面后重试。',
+  'Schedule selected tasks': '安排选中任务', 'Schedule selection on {day}': '将选中任务安排在 {day}',
+  'Schedule on {day}': '安排在 {day}', 'Remove from queue': '从日程移除', 'Remove {title} from queue': '从日程移除“{title}”',
+  'Show in task tree': '在任务树中显示', 'Show {title} in task tree': '在任务树中显示“{title}”',
+  'Could not read {names}': '无法读取工作区：{names}',
   'Branchfold': '丛序', 'Start your task tree': '创建任务树', 'Add a task, then break it into smaller steps.': '添加一个任务，再逐步拆分成小步骤。',
   'Import from Markdown': '从 Markdown 导入', 'Import': '导入', 'Export': '导出',
   '+ Next': '+ 同级', '+ Child': '+ 子任务', 'Add sibling (B in navigation)': '添加同级任务（导航模式 B）',

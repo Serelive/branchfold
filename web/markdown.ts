@@ -62,9 +62,12 @@ export function importMarkdown(source: string): Forest {
   return forest;
 }
 
-/** Literal labels are escaped so titles cannot become headings, HTML, or extra list items. */
+/** Compare saved content independently of editor IDs and task field insertion order. */
 export function treeSignature(forest: Forest): string {
-  return JSON.stringify(forest, (key, value) => key === 'id' ? undefined : value);
+  const content = (node: TaskNode): unknown => ({
+    title: node.title, done: node.done, tools: taskTools(node), metadata: node.metadata, children: node.children.map(content),
+  });
+  return JSON.stringify(forest.map(content));
 }
 
 export function exportMarkdown(forest: Forest): string {

@@ -78,6 +78,13 @@ export default function NodeControl({ expansionMarker = false, instantMarker = f
       if (hasChildren) setExpanded(!expanded);
       else toggleDone();
     }}>
+    <TaskAnchor {...{ hasChildren, expanded, displayDone, expansionMarker, instantMarker }} />
+  </button>;
+}
+
+export function TaskAnchor({ hasChildren, expanded, displayDone, expansionMarker, instantMarker }:
+  Pick<Props, 'hasChildren' | 'expanded' | 'displayDone' | 'expansionMarker' | 'instantMarker'>) {
+  return (
     <span className={`task-anchor ${hasChildren ? 'parent' : ''} ${!expanded ? 'folded' : ''} ${(displayDone) ? 'checked' : ''}`} aria-hidden="true">
       {expansionMarker && hasChildren && <span className={`expansion-marker${instantMarker ? ' instant-marker' : ''}`} />}
       <span className="anchor-inner" />
@@ -90,5 +97,5 @@ export default function NodeControl({ expansionMarker = false, instantMarker = f
       </svg>}
       <span className="anchor-check">✓</span>
     </span>
-  </button>;
+  );
 }

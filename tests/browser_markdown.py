@@ -218,3 +218,46 @@ assert scroll > 0
 click('.space-tab[data-name="Courses"]')
 assert js('return document.querySelector(".space-tabs").scrollLeft') == scroll
 print('PASS: workspace order, stable tab positions and rightmost menu after switching')
+
+# A day is a fixed queue parent. Its children can cross workspace boundaries.
+js('localStorage.clear()')
+req('/window/rect', {'width': 1180, 'height': 890})
+def task(name, *children):
+ return dict(id=name, title=name, done=False, children=list(children))
+load([task('Workshop', task('Slides'), task('Rehearsal')), task('Review'), task('Book room')])
+js('localStorage.setItem("branchfold.workspaces.v1",JSON.stringify({active:"main",spaces:[{id:"main",name:"Projects"},{id:"other",name:"Home"}]}))')
+js('localStorage.setItem("branchfold.tree.v1:other",JSON.stringify({version:1,nodes:[{id:"Review",title:"Shopping",done:false,children:[],metadata:{queueDate:arguments[0],queueOrder:1}}]}))',js('return new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)'))
+req('/refresh', {})
+wait('document.querySelector(".queue-trigger")')
+click('.queue-trigger')
+wait('document.querySelector(".queue-item")')
+def drag_queue(source, target, dy=0):
+ def move(selector, duration, y):
+  return {'type':'pointerMove', 'duration':duration, 'origin':js('return document.querySelector(arguments[0])', selector), 'x':0, 'y':y}
+ pointer_actions([move(source, 0, 0), {'type':'pointerDown','button':0}, move(target, 200, dy), {'type':'pointerUp','button':0}])
+def queued(day):
+ return js('return [...document.querySelectorAll(arguments[0]+" .queue-link span:last-child")].map(x=>x.textContent)',day)
+first, second = ['.queue-day:nth-child(%d)' % n for n in [1,2]]
+drag_queue('[data-row-id="Workshop"] .node-control', first+' time')
+assert queued(first)==['Shopping','Workshop'],queued(first)
+drag_queue('[data-row-id="Review"] .node-control', first+' time')
+assert queued(first)==['Shopping','Workshop','Review'],queued(first)
+drag_queue('[aria-label="Move Shopping in queue"]','[aria-label="Show Review in task tree"]',7)
+assert queued(first)==['Workshop','Review','Shopping'],queued(first)
+drag_queue('[aria-label="Move Review in queue"]','[aria-label="Show Workshop in task tree"]',-8)
+assert queued(first)==['Review','Workshop','Shopping'],queued(first)
+drag_queue('[aria-label="Move Workshop in queue"]', second+' time')
+assert queued(second)==['Workshop'] and queued(first)==['Review','Shopping']
+assert [node['id'] for node in stored()]==['Workshop','Review','Book room']
+assert [node['id'] for node in stored()[0]['children']]==['Slides','Rehearsal']
+req('/refresh',{})
+wait('document.querySelector(".queue-trigger")')
+click('.queue-trigger')
+assert queued(second)==['Workshop'] and queued(first)==['Review','Shopping']
+click('[aria-label="Move Workshop in queue"]')
+assert queued(second)==['Workshop','Slides','Rehearsal']
+(ARTIFACTS/'queue.png').write_bytes(base64.b64decode(req('/screenshot')))
+click('[aria-label="Show Shopping in task tree"]')
+wait('document.activeElement.getAttribute("aria-label")==="Shopping"')
+assert queued(first)==['Review','Shopping']
+print('PASS: drag outline to queue, reorder across workspaces, change day, reload and reveal source')

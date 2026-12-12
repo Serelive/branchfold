@@ -16,6 +16,17 @@ Import and export apply to the active workspace. Back up each tree separately. *
 
 In VS Code, open a separate Markdown file for each area and switch between editor tabs.
 
+## Time queue
+
+Choose **Queue** to see days beside the task tree, or below it on narrow screens. The browser combines all workspaces and labels each entry with its source. VS Code shows the current document. Use **Today**, the date picker or the week arrows to find a day.
+
+- **Schedule** a task or branch by dragging its handle onto a date. The **+** beside a date adds the current selection. A task has one scheduled day. Its descendants keep their own dates.
+- **Reorder** by dragging a queue handle to the blue line between entries. Drop on another date to move the entry to the end of that day, or between its tasks to choose a position. With a queue handle focused, Ctrl/Cmd+↑ or ↓ moves the entry within its day.
+- **Explore** by clicking a date to fold its entries or a branch handle to show subtasks. Click a title to select the original task in its workspace.
+- **Remove** an entry with **×**. Its task and descendants stay in the outline. Escape cancels a drag. Undo and Redo cover scheduling and ordering.
+
+The outline keeps its original structure and order. Browser changes save locally. In VS Code, choose **Save document** to write the queue dates and positions to Markdown.
+
 ## Import and export task trees
 
 From an empty tree, choose **+ Add root task** or **Import from Markdown**. To import into an existing tree or load a JSON backup, open **Settings** and click **Import** beside Markdown or JSON. Select a file up to 2 MB. Markdown imports copy checklist tasks and their nesting into the editor, omitting headings, notes, and other unstructured content. The original file stays unchanged. Both formats use the same editor after import.

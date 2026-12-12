@@ -7,7 +7,7 @@ import ToolEditor from './ToolEditor';
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import { addNode, updateNode, toggleCompletion, serializeForest, parseForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
 import { nameKey, loadForest, saveForest, loadWorkspaces, workspaceKey, STORAGE_KEY, WORKSPACES_KEY, type Workspaces } from './storage';
-import { moveAcross, restoreMove, stepHistory, type HistoryEntry, type Session, type Snapshot } from './workspaceMoves';
+import { editQueue, moveAcross, restoreMove, stepHistory, type HistoryEntry, type Session, type Snapshot } from './workspaceMoves';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import NodeControl from './NodeControl';
 import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
@@ -17,6 +17,8 @@ import { PreferencesProvider, useUI } from './preferences';
 import EditorIcon from './EditorIcon';
 import ShortcutGuide from './ShortcutGuide';
 import SettingsPanel from './SettingsPanel';
+import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
+import { localDay, placeInQueue, queueDate, type QueueEntry, type QueueTarget } from './queue';
 
 function download(content: string, format: 'json' | 'md', name: string) {
   const url = URL.createObjectURL(new Blob([content], { type: format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8' }));
@@ -34,7 +36,14 @@ type Drop = { id: string; position: DropPosition };
 type AppProps = {
   document?: { initialForest: Forest; onChange: (forest: Forest) => void; onExport: (forest: Forest, format: 'json' | 'md') => void; onSave: () => void; status: string; toolbar: ReactNode };
 };
+type QueueProps = {
+  queueOpen: boolean;
+  setQueueOpen: (open: boolean) => void;
+  queueView: RefObject<QueueView>;
+};
 type BrowserSpace = {
+  reveal: string | null;
+  setReveal: (id: string | null) => void;
   index: Workspaces;
   sessions: Map<string, Session>;
   tabScroll: RefObject<number>;
@@ -42,10 +51,14 @@ type BrowserSpace = {
 };
 
 export default function App(props: AppProps = {}) {
-  return <PreferencesProvider>{props.document ? <Editor {...props} /> : <BrowserEditor />}</PreferencesProvider>;
+  const [queueOpen, setQueueOpen] = useState(false);
+  const queueView = useRef({ start: localDay(), scroll: 0 });
+  const queue = { queueOpen, setQueueOpen, queueView };
+  return <PreferencesProvider>{props.document ? <Editor {...props} {...queue} /> : <BrowserEditor {...queue} />}</PreferencesProvider>;
 }
 
-function BrowserEditor() {
+function BrowserEditor(queue: QueueProps) {
+  const [reveal, setReveal] = useState<string | null>(null);
   const { t } = useUI();
   const [index, setIndex] = useState(() => {
     try { return loadWorkspaces(localStorage); }
@@ -72,10 +85,10 @@ function BrowserEditor() {
       return true;
     } catch { return false; }
   }
-  return <Editor key={active} space={{ index, sessions: sessions.current, tabScroll, update }} />;
+  return <Editor key={active} {...queue} space={{ index, sessions: sessions.current, tabScroll, reveal, setReveal, update }} />;
 }
 
-function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) {
+function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: AppProps & QueueProps & { space?: BrowserSpace }) {
   const { t } = useUI();
   const spaceId = space?.index.active;
   const catalogKey = workspaceKey(CATALOG_KEY, spaceId);
@@ -118,12 +131,18 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const [actionsId, setActionsId] = useState<string | null>(null);
   const suppressControlClick = useRef<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [queueDrag, setQueueDrag] = useState<QueueEntry | null>(null);
+  const [queueDrop, setQueueDrop] = useState<QueueTarget | null>(null);
+  const [foldedDays, setFoldedDays] = useState(new Set<string>());
+  const [revision, refreshQueue] = useState(0);
+  const queue = useQueue(queueOpen, forest, space?.index, revision);
   const [dropSpace, setDropSpace] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<{ destination?: string; error?: string } | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => previous?.collapsed ?? completedBranches(initial.nodes));
+  const lastMove = initial.resume?.past.at(-1)?.move;
   const [focusRequest, setFocusRequest] = useState<{ id: string; edit: boolean } | null>(() =>
-    spaceId && selectedId && initial.resume?.past.at(-1)?.move?.to === spaceId ? { id: selectedId, edit: false } : null);
+    spaceId && selectedId && lastMove && 'to' in lastMove && lastMove.to === spaceId ? { id: selectedId, edit: false } : null);
   const [movedId, setMovedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<Forest | null>(null);
@@ -139,7 +158,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const composing = useRef(false);
   const textBackspace = useRef(false);
   const backwardBackspace = useRef(false);
-  const pointer = useRef<{ id: string; x: number; y: number; startX: number; startY: number; active: boolean } | null>(null);
+  const pointer = useRef<{ id: string; x: number; y: number; startX: number; startY: number; active: boolean; entry?: QueueEntry } | null>(null);
   const dropRef = useRef<Drop | null>(null);
   const displayForest = completionPreview ? toggleCompletion(forest, completionPreview) : forest;
   const scope = viewRootId ? findNode(displayForest, viewRootId) : undefined;
@@ -164,27 +183,36 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   }, [focusRequest]);
 
   useEffect(() => {
-    if (!draggedId) return;
+    if (!draggedId && !queueDrag) return;
     let frame: number;
     const scroll = () => {
       if (pointer.current) {
         const { x, y } = pointer.current;
         const speed = y < 72 ? -Math.ceil((72 - y) / 4) : y > innerHeight - 72 ? Math.ceil((y - innerHeight + 72) / 4) : 0;
-        const strip = document.elementFromPoint(x, y)?.closest('.space-strip');
+        const hit = document.elementFromPoint(x, y);
+        const strip = hit?.closest('.space-strip');
+        const queue = hit?.closest<HTMLElement>('.queue-days');
         const tabs = strip?.querySelector<HTMLElement>('.space-tabs');
-        if (tabs && tabs.scrollWidth > tabs.clientWidth) {
+        if (queue) {
+          const { top, bottom } = queue.getBoundingClientRect();
+          const edge = Math.min(36, queue.clientHeight / 5);
+          if (y < top + edge || y > bottom - edge) {
+            queue.scrollTop += y < top + edge ? -5 : 5;
+            previewDrop(x, y);
+          }
+        } else if (tabs && tabs.scrollWidth > tabs.clientWidth) {
           const { left, right } = tabs.getBoundingClientRect();
           if (x >= left && x <= right && (x < left + 24 || x > right - 24)) {
             tabs.scrollLeft += x < left + 24 ? -5 : 5;
             previewDrop(x, y);
           }
-        } else if (speed && !strip) { window.scrollBy(0, speed); previewDrop(x, y); }
+        } else if (speed && !strip && !hit?.closest('.time-queue')) { window.scrollBy(0, speed); previewDrop(x, y); }
       }
       frame = requestAnimationFrame(scroll);
     };
     frame = requestAnimationFrame(scroll);
     return () => cancelAnimationFrame(frame);
-  }, [draggedId]);
+  }, [draggedId, queueDrag]);
 
   function snapshot(): Snapshot { return { forest, viewRootId, collapsed, selectedId, selectedIds, selectionAnchor }; }
   function session(): Session {
@@ -198,7 +226,53 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       setTransfer({ error: 'Workspace changes could not be saved. Export your tasks before reloading.' });
     }
   }
+  function revealTask(id: string, workspace?: string) {
+    if (space && workspace && workspace !== spaceId) {
+      if (switchSpace({ ...space.index, active: workspace })) space.setReveal(id);
+      else setTransfer({ error: 'Workspace changes could not be saved. Export your tasks before reloading.' });
+      return;
+    }
+    const path = nodePath(forest, id);
+    if (!path.length) return;
+    if (viewRootId && !path.some(node => node.id === viewRootId)) setViewRootId(null);
+    expandPath(forest, id);
+    focus(id);
+  }
+  useEffect(() => {
+    if (space?.reveal) {
+      revealTask(space.reveal);
+      space.setReveal(null);
+    }
+  }, [space?.reveal]);
+
+  function toggleDay(day: string) {
+    const next = new Set(foldedDays);
+    if (next.has(day)) next.delete(day); else next.add(day);
+    setFoldedDays(next);
+  }
+  function arrangeQueue(target?: QueueTarget, entry?: QueueEntry) {
+    // A storage event can replace an inactive tree during a drag.
+    if (entry && !queue.groups.get(queueDate(entry.node) ?? '')?.includes(entry)) return;
+    const items = entry ? [entry] : selectedRoots(forest, selectedIds).map(node => ({ node, source: queue.active }));
+    const changes = placeInQueue(items, target ? queue.groups.get(target.day) ?? [] : [], target);
+    if (target && foldedDays.has(target.day)) toggleDay(target.day);
+    if (!changes.size) return;
+    if (changes.size === 1 && changes.has(queue.active)) {
+      change(changes.get(queue.active)!);
+    } else if (space) {
+      try {
+        if (saveError) throw new Error();
+        const next = editQueue(space.index, space.sessions, session(), changes);
+        setPast(next.past); setFuture([]); setForest(next.current.forest);
+        setPendingCut(null); setTransfer(null); editGroup.current = null;
+        refreshQueue(n => n + 1);
+      } catch {
+        setTransfer({ error: 'Queue change failed. Check workspace storage and reload before retrying.' });
+      }
+    }
+  }
   function showSession(next: Session) {
+    refreshQueue(n => n + 1);
     const state = next.current;
     editGroup.current = null;
     setPast(next.past); setFuture(next.future);
@@ -455,7 +529,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       }
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z') {
-      if (inEditor(target) && !toolId) {
+      if ((inEditor(target) || target.closest('.time-queue button')) && !toolId) {
         event.preventDefault(); restore(event.shiftKey ? 'redo' : 'undo');
       }
       return; // Text controls retain native undo.
@@ -538,6 +612,9 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   }
   function previewDrop(x: number, y: number) {
     const hit = document.elementFromPoint(x, y);
+    const target = queueTarget(hit, y);
+    setQueueDrop(old => old?.day === target?.day && old?.slot === target?.slot ? old : target);
+    if (pointer.current?.entry) return { target };
     const destination = hit?.closest<HTMLElement>('[data-space-id]')?.dataset.spaceId;
     setDropSpace(destination && destination !== spaceId ? destination : null);
     const tail = hit?.closest<HTMLElement>('[data-tail-id]');
@@ -554,15 +631,19 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     if (next?.id !== dropRef.current?.id || next?.position !== dropRef.current?.position) {
       dropRef.current = next; setDrop(next);
     }
-    return destination;
+    return { destination, target };
   }
-  function pointerDown(event: PointerEvent, id: string) {
+  function pointerDown(event: PointerEvent, id: string, entry?: QueueEntry) {
     if (event.button !== 0) return;
     event.preventDefault();
     suppressControlClick.current = null;
-    pointer.current = { id, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, active: false };
+    pointer.current = { id, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, active: false, entry };
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (space && selectedIds.has(id) && selectedIds.size > 1) {
+    if (entry) {
+      (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+      return;
+    }
+    if ((space || queueOpen) && selectedIds.has(id) && selectedIds.size > 1) {
       setActionsId(null); setEditingId(null); setSelectedId(id); setFocusRequest({ id, edit: false });
     } else focus(id);
   }
@@ -570,17 +651,25 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
     const current = pointer.current; if (!current) return;
     current.x = event.clientX; current.y = event.clientY;
     if (!forceDrag && !current.active && Math.hypot(current.x - current.startX, current.y - current.startY) < 5) return;
-    current.active = true; suppressControlClick.current = current.id; setDraggedId(current.id); previewDrop(current.x, current.y);
+    current.active = true;
+    suppressControlClick.current = current.id;
+    if (current.entry) setQueueDrag(current.entry);
+    else setDraggedId(current.id);
+    previewDrop(current.x, current.y);
   }
-  function endDrag() { pointer.current = null; dropRef.current = null; setDraggedId(null); setDrop(null); setDropSpace(null); }
+  function endDrag() {
+    pointer.current = null; dropRef.current = null;
+    setDraggedId(null); setDrop(null); setDropSpace(null); setQueueDrop(null); setQueueDrag(null);
+  }
   function pointerUp(event: PointerEvent) {
     const current = pointer.current;
-    if (current && !current.active && selectedIds.size > 1) focus(current.id);
+    if (current && !current.entry && !current.active && selectedIds.size > 1) focus(current.id);
     if (current?.active) {
-      const destination = previewDrop(event.clientX, event.clientY);
+      const { destination, target: date } = previewDrop(event.clientX, event.clientY);
       const target = dropRef.current;
-      if (destination) moveToWorkspace(current.id, destination);
-      else if (target) applyMove(moveRelative(forest, current.id, target.id, target.position), current.id);
+      if (date) arrangeQueue(date, current.entry);
+      else if (destination) moveToWorkspace(current.id, destination);
+      else if (!current.entry && target) applyMove(moveRelative(forest, current.id, target.id, target.position), current.id);
     }
     endDrag();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -668,7 +757,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
   const movePrompt = selectedIds.size > 1
     ? t('Move {count} selected tasks to {name}', { count: selectedIds.size, name: dropName })
     : t('Move to {name}', { name: dropName });
-  return <main className="outline-editor" onKeyDown={keyboard}>
+  return <main className={`outline-editor${queueOpen ? ' with-queue' : ''}`} onKeyDown={keyboard}>
     <header>
       <h1 className="brand"><EditorIcon name="branch" />{t("Branchfold")}</h1>
       {!initial.error && <div className="toolbar">
@@ -678,6 +767,8 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
         <button className="icon-button" title={t("Redo")} disabled={!future.length} onClick={() => restore('redo')}>
           <EditorIcon name="redo" /><span className="sr-only">{t("Redo")}</span>
         </button>
+        <button className="queue-trigger" aria-label={t('Queue')} title={t('Time queue')} aria-pressed={queueOpen}
+          onClick={() => setQueueOpen(!queueOpen)}><EditorIcon name="queue" /><span>{t('Queue')}</span></button>
         <SettingsPanel tools={<ToolCatalogSettings names={toolOptions} manual={catalog.manual} onChange={setCatalog} />}>
           <input ref={markdownInput} type="file" hidden accept=".md,.markdown,text/markdown,text/plain" aria-label={t("Markdown import")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'md'); event.target.value = ''; }} />
           <input ref={fileInput} type="file" hidden accept=".json,application/json" aria-label={t("JSON backup")} onChange={event => { const file = event.target.files?.[0]; if (file) void readBackup(file, 'json'); event.target.value = ''; }} />
@@ -732,6 +823,7 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
       <button aria-label={t('Dismiss')} onClick={() => setTransfer(null)}>×</button>
     </div>}
     {initial.error ? <section role="alert" className="warning"><h2>{t("Your saved tree could not be opened.")}</h2><p>{t("Editing is paused to protect existing data. Storage may be unavailable, or the saved format may be invalid. No data has been overwritten. Restore browser storage access or recover the original data before reloading.")}</p></section> : <>
+      <div className="editor-layout">
       <section className={`workspace ${directoryGuides ? 'directory-guides' : ''} ${leafDrawings ? 'leaf-drawings' : ''} ${ancestorTitles ? 'ancestor-titles' : ''} ${draggedId ? 'is-dragging' : ''}`} aria-label={t("Task tree")} ref={editor}>
         {importError && <p role="alert" className="warning">{t("Backup not imported:")} {t(importError)}</p>}
         {pendingImport !== null && <section className="import-preview" aria-label={t("Backup preview")}>
@@ -763,8 +855,15 @@ function Editor({ document: host, space }: AppProps & { space?: BrowserSpace }) 
           <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
           {!forest.length && <button onClick={() => markdownInput.current?.click()}>{t("Import from Markdown")}</button>}
         </div>
-        {draggedId && <p className="drag-status" role="status">{dropSpace ? movePrompt : drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
+        {draggedId && <p className="drag-status" role="status">{queueDrop ? t('Schedule on {day}', { day: queueDrop.day }) : dropSpace ? movePrompt : drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) : t("Choose a target outside the dragged subtree. Esc cancels.")}</p>}
       </section>
+      {queueOpen && <TimeQueue {...queue} view={queueView} drop={queueDrop} dragging={queueDrag}
+        foldedDays={foldedDays} onToggleDay={toggleDay}
+        selected={selectedIds} onArrange={arrangeQueue} onReveal={revealTask} leafDrawings={leafDrawings}
+        onPointerDown={(event, item) => pointerDown(event, item.node.id, item)}
+        onPointerMove={event => pointerMove(event)} onPointerUp={pointerUp} onCancel={endDrag}
+        ignoreClick={id => suppressControlClick.current === id} />}
+      </div>
       <footer>
         <div className="editor-status">
           {!!forest.length && <span className="mode" aria-live="polite">{editingId ? t("Editing") : t("Navigation")}</span>}

@@ -35,6 +35,15 @@ exports.run = async function () {
         (async () => {
           await waitFor(() => document.querySelector('input.title'));
           if (document.querySelector('[role="treeitem"][aria-selected="true"]')?.getAttribute('aria-label') !== 'Child') throw new Error('Initial selection must be the unfinished leaf');
+          document.querySelector('.queue-trigger').click();
+          await waitFor(() => document.querySelector('.queue-date'));
+          document.querySelector('.queue-date button:last-child').click();
+          await waitFor(() => document.querySelector('.queue-link')?.textContent === 'Child');
+          if (document.querySelector('.queue-space')) throw new Error('Document queue contains a browser workspace');
+          document.querySelector('button[title="Undo"]').click();
+          await waitFor(() => !document.querySelector('.queue-link'));
+          document.querySelector('.queue-trigger').click();
+          await waitFor(() => !document.querySelector('.time-queue'));
           const focusChild = document.querySelector('button[aria-label="Focus subtree Child"]');
           if (!focusChild?.closest('.node') || focusChild.textContent !== '↗' || !focusChild.getClientRects().length) throw new Error('Focus must be a visible row arrow');
           if (document.querySelector('button[aria-label="Assign tools to Original"]').textContent !== '+ Tool') throw new Error('Tool label spacing');
@@ -120,6 +129,7 @@ exports.run = async function () {
       { theme: 'dark', heading: 'rgb(224, 234, 230)', title: 'rgb(224, 234, 230)', body: 'rgb(21, 28, 26)' },
       { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(255, 255, 255)' },
     ]);
+    passed.push('document queue schedules the selected task and supports undo');
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');
     passed.push('real VS Code webview loads built assets and completes host handshake');

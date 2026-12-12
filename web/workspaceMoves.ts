@@ -1,3 +1,4 @@
+import type { QueueChanges } from './queue';
 import { completedBranches } from './outlineOperations';
 import { selectedRoots } from './selection';
 import { loadForest, loadWorkspaces, workspaceKey, STORAGE_KEY, type Workspaces } from './storage';
@@ -11,7 +12,7 @@ export type Snapshot = {
   selectedIds: Set<string>;
   selectionAnchor: string | null;
 };
-type Move = { from: string; to: string };
+type Move = { from: string; to: string } | { workspaces: string[] };
 export type HistoryEntry = Snapshot & { move?: Move };
 export type Session = {
   current: Snapshot;
@@ -31,28 +32,61 @@ function openSession(forest: Forest): Session {
   return { current: select(forest, first ? [first.id] : [], collapsed), past: [], future: [] };
 }
 
-// Write the receiving side first. A failed second write leaves the original in
-// place, and we can roll the receiving side back to its exact previous bytes.
-function savePair(index: Workspaces, from: string, source: Session, to: string, target: Session, before: Forest, other: Forest) {
+type SessionEdit = { id: string; before: Session; after: Session };
+
+// Validate all affected trees before writing. For transfers put the receiving
+// side first so an interruption cannot remove the only copy of a subtree.
+function saveEdits(index: Workspaces, sessions: Map<string, Session>, edits: SessionEdit[]) {
   const { spaces } = loadWorkspaces(localStorage);
-  if (from === to || !spaces.some(s => s.id === to) || JSON.stringify(spaces) !== JSON.stringify(index.spaces) ||
-      serializeForest(loadForest(localStorage, from)) !== serializeForest(before) ||
-      serializeForest(loadForest(localStorage, to)) !== serializeForest(other)) {
-    throw new Error('Workspace changed.');
-  }
-  const key = workspaceKey(STORAGE_KEY, to);
-  const original = localStorage.getItem(key);
-  const received = serializeForest(target.current.forest);
-  localStorage.setItem(key, received);
+  if (JSON.stringify(spaces) !== JSON.stringify(index.spaces)) throw new Error('Workspace list changed.');
+  const writes = edits.map(({ id, before, after }) => {
+    if (!spaces.some(space => space.id === id) ||
+        serializeForest(loadForest(localStorage, id)) !== serializeForest(before.current.forest)) {
+      throw new Error('Workspace changed.');
+    }
+    const key = workspaceKey(STORAGE_KEY, id);
+    return { key, original: localStorage.getItem(key), value: serializeForest(after.current.forest) };
+  });
+  const written = [];
   try {
-    localStorage.setItem(workspaceKey(STORAGE_KEY, from), serializeForest(source.current.forest));
+    for (const write of writes) {
+      if (write.original === write.value) continue;
+      localStorage.setItem(write.key, write.value);
+      written.push(write);
+    }
   } catch (error) {
-    if (localStorage.getItem(key) === received) {
+    for (const { key, original, value } of written.reverse()) {
+      if (localStorage.getItem(key) !== value) continue;
       if (original === null) localStorage.removeItem(key);
       else localStorage.setItem(key, original);
     }
     throw error;
   }
+  for (const { id, after } of edits) if (id !== index.active) sessions.set(id, after);
+  return edits.find(edit => edit.id === index.active)!.after;
+}
+
+function record(session: Session, current: Snapshot, move: Move): Session {
+  return { ...session, current, past: [...session.past, { ...session.current, move }].slice(-100), future: [] };
+}
+
+function resume(cached: Session | undefined, forest: Forest) {
+  return cached && serializeForest(cached.current.forest) === serializeForest(forest) ? cached : openSession(forest);
+}
+
+// Editing a queue entry from another workspace should be undoable from
+// either workspace, without changing tabs or the current tree selection.
+export function editQueue(index: Workspaces, sessions: Map<string, Session>, active: Session, changes: QueueChanges) {
+  const edits = new Map([[index.active, { before: active, forest: active.current.forest }]]);
+  for (const [source, forest] of changes) {
+    const id = source.id!;
+    const before = id === index.active ? active : resume(sessions.get(id), source.forest);
+    edits.set(id, { before, forest });
+  }
+  const move = { workspaces: [...edits.keys()] };
+  return saveEdits(index, sessions, [...edits].map(([id, { before, forest }]) => ({
+    id, before, after: record(before, { ...before.current, forest }, move),
+  })));
 }
 
 export function moveAcross(index: Workspaces, sessions: Map<string, Session>, source: Session, to: string, ids: Set<string>): Session {
@@ -61,8 +95,7 @@ export function moveAcross(index: Workspaces, sessions: Map<string, Session>, so
   const roots = selectedRoots(forest, ids);
   if (!roots.length || !index.spaces.some(s => s.id === to)) throw new Error('Invalid move.');
   const existing = loadForest(localStorage, to);
-  const cached = sessions.get(to);
-  const target = cached && serializeForest(cached.current.forest) === serializeForest(existing) ? cached : openSession(existing);
+  const target = resume(sessions.get(to), existing);
   const used = new Set(visibleNodes(existing, new Set()).map(node => node.id));
   // Two workspaces can contain the same imported JSON IDs.
   const unique = (nodes: Forest): Forest => nodes.map(node => ({
@@ -76,15 +109,13 @@ export function moveAcross(index: Workspaces, sessions: Map<string, Session>, so
   const position = visibleNodes(oldScope ? [oldScope] : forest, collapsed).findIndex(n => n.id === roots[0].id);
   const next = visible[position] ?? visible.at(-1);
   const move = { from, to };
-  const record = (session: Session, current: Snapshot): Session => ({
-    ...session, current, past: [...session.past, { ...session.current, move }].slice(-100), future: [],
-  });
-  const left = record(source, select(remaining, next ? [next.id] : [], collapsed, scope?.id ?? null));
+  const left = record(source, select(remaining, next ? [next.id] : [], collapsed, scope?.id ?? null), move);
   const right = record(target, select([...existing, ...incoming], incoming.map(n => n.id),
-    new Set([...target.current.collapsed, ...completedBranches(incoming)])));
-  savePair(index, from, left, to, right, forest, existing);
-  sessions.set(to, right);
-  return left;
+    new Set([...target.current.collapsed, ...completedBranches(incoming)])), move);
+  return saveEdits(index, sessions, [
+    { id: to, before: target, after: right },
+    { id: from, before: source, after: left },
+  ]);
 }
 
 export function stepHistory(session: Session, direction: 'undo' | 'redo'): Session {
@@ -102,17 +133,11 @@ export function stepHistory(session: Session, direction: 'undo' | 'redo'): Sessi
 export function restoreMove(index: Workspaces, sessions: Map<string, Session>, current: Session, direction: 'undo' | 'redo'): Session {
   const stack = direction === 'undo' ? 'past' : 'future';
   const move = current[stack].at(-1)!.move!;
-  const from = direction === 'undo' ? move.to : move.from;
-  const to = direction === 'undo' ? move.from : move.to;
-  const sending = index.active === from;
-  const otherId = sending ? to : from;
-  const other = sessions.get(otherId);
-  if (!other || other[stack].at(-1)?.move !== move) throw new Error('History changed.');
-  const left = sending ? current : other;
-  const right = sending ? other : current;
-  const source = stepHistory(left, direction);
-  const target = stepHistory(right, direction);
-  savePair(index, from, source, to, target, left.current.forest, right.current.forest);
-  sessions.set(otherId, sending ? target : source);
-  return sending ? source : target;
+  const ids = 'workspaces' in move ? move.workspaces :
+    direction === 'undo' ? [move.from, move.to] : [move.to, move.from];
+  return saveEdits(index, sessions, ids.map(id => {
+    const before = id === index.active ? current : sessions.get(id);
+    if (!before || before[stack].at(-1)?.move !== move) throw new Error('History changed.');
+    return { id, before, after: stepHistory(before, direction) };
+  }));
 }

@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: b4 — review the streamlined editor in both hosts. Next, try the compact controls and workspace drag on a touch device with a long outline.
+Current focus: b5 — review the shared time queue. Next, try dragging between a long outline and a busy day on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -66,3 +66,9 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Compact Settings, group file actions by format and fold tool management
   - [x] Verify light and dark themes, English and Chinese, narrow rows, workspace drag and VS Code integration
   - [x] Restore leaf greens on white, distinguish switch states and keep workspace tabs in creation order
+
+- [x] b5: add the [time queue](docs/shared-editor.md#time-queue)
+  - [x] Group tasks under fixed dates across named browser workspaces or within a VS Code document
+  - [x] Drag branches onto dates, reorder within a day and reschedule without moving the original tasks
+  - [x] Persist dates and positions in Markdown and JSON with undo and redo
+  - [x] Verify 128 automated tests, both builds, Firefox dragging and reload, and VS Code integration

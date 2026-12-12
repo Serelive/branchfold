@@ -72,3 +72,24 @@ it('translates document controls with the shared Chinese mode without saving the
   await user.click(screen.getByRole('button', { name: '保存文档' }));
   expect(saves()).toHaveLength(1);
 });
+
+it('keeps the document queue and undo history through an explicit Markdown save', async () => {
+  const user = userEvent.setup();
+  render(<Workspace />);
+  snapshot('- [ ] Talk <!--branchfold:{"tool":"Notion"}-->\n', 1);
+  await user.click(screen.getByLabelText('Queue'));
+  await user.click(document.querySelector('.queue-date button:last-child')!);
+  const date = document.querySelector('time')!.dateTime;
+  expect(saves()).toHaveLength(0);
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  await user.click(screen.getByText('Save document'));
+  const request = saves()[0];
+  expect(parseForest(request.tree)[0]).toMatchObject({ tool: 'Notion', metadata: { queueDate: date, queueOrder: 1 } });
+  const source = `- [ ] Talk <!--branchfold:{"queueDate":"${date}","queueOrder":1,"tool":"Notion"}-->\n`;
+  act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'saveResult',
+    requestId: request.requestId, ok: true, message: 'Saved', document: { source, version: 2, dirty: false, name: 'plan.md' } } })); });
+  expect(screen.getByLabelText('Move Talk in queue')).toBeTruthy();
+  await user.click(screen.getByText('Undo'));
+  expect(screen.queryByLabelText('Move Talk in queue')).toBeNull();
+  expect(screen.getByText('Unsaved tree changes')).toBeTruthy();
+});

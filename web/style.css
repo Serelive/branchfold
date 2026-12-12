@@ -311,7 +311,7 @@ summary:hover { color: var(--accent); }
 .space-panel p { margin: 6px 0; line-height: 1.5; }
 .space-panel [role=alert] { color: var(--danger); }
 
-.space-strip ~ .workspace .node { scroll-margin-top: 64px; }
+.space-strip ~ .editor-layout .node { scroll-margin-top: 64px; }
 .space-strip.receiving .space-tab[data-space-id], .space-strip .space-new { border: 1px dashed var(--path); color: var(--accent); }
 .space-strip.receiving .space-tab.drop-space, .space-strip.receiving .space-new.drop-space { background: var(--accent); color: var(--surface); }
 .move-feedback { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 18; display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 24px); background: var(--surface); color: var(--text); border: 1px solid var(--path); border-radius: 12px; padding: 8px 10px 8px 16px; box-shadow: 0 8px 30px #0002; font-size: 14px; }

@@ -6,7 +6,7 @@ Branchfold uses the same task editor in the browser and VS Code. Markdown and ve
 
 Import copies checklist tasks, their first-paragraph labels, completion, order, and ancestry. Headings, separate notes, ordinary lists, and code examples are omitted. Inline links and formatting remain literal title text. Imports offer append or replace, preview, cancellation, and undo. Appended tasks receive fresh internal IDs. Directory guides, ancestor titles, and leaf drawings start enabled.
 
-Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Recognized tool annotations are emitted separately. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
+Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Tool and queue fields share one trailing annotation. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
 
 The browser imports into the active workspace. Export downloads that workspace’s whole tree as a new file, with the workspace name in the filename. Importing establishes no live connection to the original source.
 
@@ -19,6 +19,19 @@ The browser mounts one editor at a time. Switching saves the current selection, 
 Drag a handle onto the sticky workspace strip to move selected subtrees. The **+ New workspace** drop target takes its name from the first moved root, adding a numeric suffix for duplicates. The [move operation](../web/workspaceMoves.ts) appends non-overlapping roots in document order and remaps conflicting IDs. It checks both saved trees, writes the destination first, and restores its previous contents if the source write fails. Local storage has no multi-key transaction, so an interrupted write can leave a duplicate. Use one editing tab at a time.
 
 Each workspace records the same move in its history. Undo and redo update both trees when the move is next in both histories. This protects newer edits in either workspace. Undo returns tasks to their original locations and retains any workspace created by the drop.
+
+## Time queue
+
+The [queue panel](../web/TimeQueue.tsx) groups scheduled tasks under fixed, foldable dates. It shows six consecutive weeks starting at the chosen local date and includes scheduled days outside that window. The browser reads the active tree and saved workspaces. VS Code uses the current working tree. A scheduled branch can show its descendants for context. Only explicitly scheduled nodes have their own draggable entries.
+
+```markdown
+- [ ] Prepare a workshop <!--branchfold:{"queueDate":"2026-12-12","queueOrder":1,"tool":"Notion"}-->
+  - [ ] Check the room <!--branchfold:{"queueDate":"2026-12-10","queueOrder":2}-->
+```
+
+[Queue operations](../web/queue.ts) use a local calendar day in YYYY-MM-DD form and a numeric position within the day. The same fields live in task metadata in JSON. A drop normally changes only the moved entries, choosing positions between their neighbors. Missing positions default to zero. Ties use workspace order followed by outline order. Inserting into a tie or an exhausted numeric gap renumbers that day. Removing a date clears both queue fields.
+
+The queue reflects edits, completion, moves and deletion from the source tree. A browser edit involving other workspaces checks the saved trees first and records a shared undo step in the active and affected workspaces. The same history safeguards apply as for workspace moves.
 
 ## Suggested tools
 
@@ -35,7 +48,7 @@ Use **+ Tool** beside **+ Next** and **+ Child** to open a local rounded panel c
 
 Expand **Tool list** in Settings to edit the list, seeded with VSCode, Obsidian, Notion, and ChatGPT. Opening a tree or confirming an import discovers its tool names; creation adds names immediately. Names are deduplicated case-insensitively. Automatic ordering counts task assignments across the current tree, with stable ties. The list uses the same colored tags and Create entry as + Tool. Click a tag to rename it; use its arrows to reorder or × to remove it from the list. Name inputs appear only during editing or creation. Manual changes preserve list order; **Rank by frequency** restores automatic ordering. List preferences persist separately per host and do not rename or remove existing task assignments. Imported assigned names can reappear in the list when their tree opens again.
 
-One trailing annotation in the task's first paragraph is recognized, outside inline code. The object contains either a nonempty string `tool` field (compatible with existing files), or a nonempty `tools` array of names, for example `<!--branchfold:{"tools":["ChatGPT","Notion"]}-->`. Export uses `tool` for one assignment and `tools` for several. Surrounding name whitespace is trimmed; comment delimiters and control characters are rejected. Unknown fields in valid annotations are retained alongside tools. Malformed, duplicate, and literal examples remain visible title content. Export escapes that literal content so subsequent imports preserve it.
+One trailing annotation in the task's first paragraph is recognized, outside inline code. To assign tools, include either a nonempty string `tool` field (compatible with existing files), or a nonempty `tools` array of names, for example `<!--branchfold:{"tools":["ChatGPT","Notion"]}-->`. Export uses `tool` for one assignment and `tools` for several. Surrounding name whitespace is trimmed; comment delimiters and control characters are rejected. Unknown fields in valid annotations are retained alongside tools. Malformed, duplicate, and literal examples remain visible title content. Export escapes that literal content so subsequent imports preserve it.
 
 A deterministic mapping of the trimmed, Unicode-normalized, case-insensitive name selects one of six macaron color families. Light and dark themes use corresponding readable foreground/background pairs. Different tools may share a palette color; the badge text identifies the tool. Long labels truncate visually and expose their full name on hover. Tool labels survive JSON backups, Markdown saves, structural edits, completion, and draft recovery.
 

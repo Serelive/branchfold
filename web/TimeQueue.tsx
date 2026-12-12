@@ -1,0 +1,193 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { groupByDay, localDay, offsetDay, validDay, type QueueEntry, type QueueSource, type QueueTarget } from './queue';
+import { loadForest, type Workspaces } from './storage';
+import { useUI } from './preferences';
+import type { Forest } from './tree';
+import { TaskAnchor } from './NodeControl';
+import EditorIcon from './EditorIcon';
+import './queue.css';
+
+export type QueueView = { start: string; scroll: number };
+
+// Read inactive trees on opening, storage events and cross-workspace edits.
+// The active source always reflects live edits, including unsaved VS Code changes.
+export function useQueue(open: boolean, forest: Forest, index: Workspaces | undefined, revision: number) {
+  const [version, refresh] = useState(0);
+  useEffect(() => {
+    if (!open || !index) return;
+    const changed = () => refresh(n => n + 1);
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, [open, index]);
+  const { saved, unavailable } = useMemo(() => {
+    const saved = new Map<string, Forest>();
+    const unavailable: string[] = [];
+    if (open && index) for (const { id, name } of index.spaces) {
+      if (id === index.active) continue;
+      try { saved.set(id, loadForest(localStorage, id)); }
+      catch { unavailable.push(name); }
+    }
+    return { saved, unavailable };
+  }, [open, index, version, revision]);
+
+  return useMemo(() => {
+    const active: QueueSource = { ...index?.spaces.find(s => s.id === index.active), forest };
+    const sources = index?.spaces.map(s => s.id === index.active ? active : { ...s, forest: saved.get(s.id) ?? [] });
+    return { active, unavailable, groups: groupByDay(open ? sources ?? [active] : []) };
+  }, [open, index, forest, saved, unavailable]);
+}
+
+export function queueTarget(hit: Element | null, y: number): QueueTarget | null {
+  const day = hit?.closest<HTMLElement>('[data-queue-day]')?.dataset.queueDay;
+  if (!day) return null;
+  const row = hit?.closest<HTMLElement>('[data-queue-index]');
+  if (!row) return { day };
+  // Expanded descendants belong to their scheduled root. Dropping over
+  // them inserts after the whole branch.
+  const { top, height } = row.firstElementChild!.getBoundingClientRect();
+  return { day, slot: Number(row.dataset.queueIndex) + (y >= top + height / 2 ? 1 : 0) };
+}
+
+type Props = ReturnType<typeof useQueue> & {
+  view: RefObject<QueueView>;
+  drop: QueueTarget | null;
+  dragging: QueueEntry | null;
+  selected: Set<string>;
+  leafDrawings: boolean;
+  foldedDays: Set<string>;
+  onToggleDay: (day: string) => void;
+  onArrange: (target?: QueueTarget, item?: QueueEntry) => void;
+  onReveal: (id: string, workspace?: string) => void;
+  onPointerDown: (event: PointerEvent, item: QueueEntry) => void;
+  onPointerMove: (event: PointerEvent) => void;
+  onPointerUp: (event: PointerEvent) => void;
+  onCancel: () => void;
+  ignoreClick: (id: string) => boolean;
+};
+
+const span = 42;
+
+export default function TimeQueue({ active, groups, unavailable, view, drop, dragging, selected, leafDrawings, foldedDays, onToggleDay,
+  onArrange, onReveal, onPointerDown, onPointerMove, onPointerUp, onCancel, ignoreClick }: Props) {
+  const { t, chinese } = useUI();
+  const [today, setToday] = useState(() => localDay());
+  const [start, setStart] = useState(view.current.start);
+  const [expanded, setExpanded] = useState(new Set<string>());
+  const list = useRef<HTMLDivElement>(null);
+  const format = useMemo(() => new Intl.DateTimeFormat(chinese ? 'zh-CN' : 'en-US',
+    { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }), [chinese]);
+
+  useEffect(() => {
+    const tick = setInterval(() => setToday(localDay()), 60000);
+    return () => clearInterval(tick);
+  }, []);
+
+  const days = new Set(groups.keys());
+  for (let i = 0; i < span; i++) days.add(offsetDay(start, i));
+  const ordered = Array.from(days).sort();
+  function jump(day: string) {
+    if (!validDay(day)) return;
+    setStart(day);
+    view.current = { start: day, scroll: 0 };
+    if (day === start) scrollToStart();
+  }
+  function scrollToStart() {
+    const target = list.current?.querySelector<HTMLElement>(`[data-queue-day="${start}"]`);
+    if (list.current && target) list.current.scrollTop = target.offsetTop;
+  }
+  useLayoutEffect(() => {
+    const element = list.current!;
+    if (view.current.scroll) element.scrollTop = view.current.scroll;
+    else scrollToStart();
+    return () => { if (view.current.start === start) view.current.scroll = element.scrollTop; };
+  }, [start, view]);
+
+  function toggle(key: string) {
+    const next = new Set(expanded);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    setExpanded(next);
+  }
+
+  function entry(item: QueueEntry, day: string, position?: number, parent = '') {
+    const { node, source } = item;
+    const key = JSON.stringify([source.id, node.id]);
+    const path = parent + key;
+    const label = node.title || t('Untitled task');
+    const open = expanded.has(path);
+    const nested = position === undefined;
+    const siblings = groups.get(day)!;
+    const slot = drop?.day === day ? drop.slot ?? siblings.length : -1;
+    let marker = '';
+    if (slot === position) marker = 'drop-before';
+    if (slot === siblings.length && position === slot - 1) marker = 'drop-after';
+    const reveal = () => onReveal(node.id, source.id);
+    const activate = () => node.children.length ? toggle(path) : reveal();
+    return <li key={key} data-queue-index={position} className={marker}>
+      <div className={`queue-item ${source === active && selected.has(node.id) ? 'current' : ''} ${dragging?.node === node ? 'dragging' : ''}`}>
+        <button className={nested ? 'queue-child' : 'queue-handle drag-handle'}
+          aria-label={t(nested ? 'View {title}' : 'Move {title} in queue', { title: label })}
+          title={t(nested ? 'Show in task tree' : 'Drag to move · Ctrl + ↑ / ↓ to reorder')}
+          aria-expanded={node.children.length ? open : undefined}
+          onPointerDown={nested ? undefined : event => onPointerDown(event, item)}
+          onPointerMove={nested ? undefined : onPointerMove} onPointerUp={nested ? undefined : onPointerUp}
+          onLostPointerCapture={nested ? undefined : onCancel} onPointerCancel={nested ? undefined : onCancel}
+          onClick={event => { if (nested || !event.detail || !ignoreClick(node.id)) activate(); }}
+          onKeyDown={event => {
+            if (nested || !(event.ctrlKey || event.metaKey)) return;
+            const delta = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+            if (!delta) return;
+            event.preventDefault();
+            if (position + delta >= 0 && position + delta < siblings.length)
+              onArrange({ day, slot: position + (delta > 0 ? 2 : -1) }, item);
+          }}>
+          <TaskAnchor hasChildren={!!node.children.length} expanded={open} displayDone={node.done} expansionMarker={node.done} />
+        </button>
+        <button className="queue-link" onClick={reveal}
+          title={t('Show in task tree')} aria-label={t('Show {title} in task tree', { title: label })}>
+          {!nested && source.name && <span className="queue-space">{source.name}</span>}
+          <span className={node.done ? 'queue-done' : ''}>{label}</span>
+        </button>
+        {!nested && <button className="queue-remove" title={t('Remove from queue')}
+          aria-label={t('Remove {title} from queue', { title: label })} onClick={() => onArrange(undefined, item)}>×</button>}
+      </div>
+      {open && <ul>{node.children.map(child => entry({ node: child, source }, day, undefined, path))}</ul>}
+    </li>;
+  }
+
+  return <aside className={`time-queue ${leafDrawings ? "leaf-drawings" : ""}`} aria-label={t('Time queue')}>
+    <div className="queue-head">
+      <button onClick={() => jump(today)}>{t('Today')}</button>
+      <input type="date" aria-label={t('Jump to date')} min="0001-01-01" max="9999-12-31" value={start}
+        onChange={event => jump(event.target.value)} />
+      <button aria-label={t('Previous week')} title={t('Previous week')} onClick={() => jump(offsetDay(start, -7))}>‹</button>
+      <button aria-label={t('Next week')} title={t('Next week')} onClick={() => jump(offsetDay(start, 7))}>›</button>
+    </div>
+    <p className="queue-hint">{t('Drag handles to a date or between tasks. + adds the selection.')}</p>
+    {unavailable.length > 0 && <p role="alert">{t('Could not read {names}', { names: unavailable.join(', ') })}</p>}
+    <div className="queue-days" ref={list}>
+      {ordered.map((day, i) => {
+        const entries = groups.get(day);
+        const folded = foldedDays.has(day);
+        const label = format.format(new Date(day));
+        const gap = i > 0 && offsetDay(ordered[i - 1], 1) !== day;
+        return <section className={`queue-day ${drop?.day === day ? 'queue-target' : ''}`} key={day} data-queue-day={day}>
+          {(gap || (i > 0 && day.slice(0, 4) !== ordered[i - 1].slice(0, 4))) &&
+            <div className="queue-year">{gap && '··· '}{day.slice(0, 4)}</div>}
+          <div className="queue-date">
+            <button className="queue-date-toggle" disabled={!entries} aria-expanded={entries ? !folded : undefined}
+              onClick={() => onToggleDay(day)}>
+              <EditorIcon name="down" />
+              <time dateTime={day} aria-current={day === today ? 'date' : undefined}>{label}</time>
+              {day === today && <span>{t('Today')}</span>}
+              {folded && entries && <span>{entries.length}</span>}
+            </button>
+            <button disabled={!selected.size} title={t('Schedule selected tasks')} aria-label={t('Schedule selection on {day}', { day })}
+              onClick={() => onArrange({ day })}>+</button>
+          </div>
+          {entries && !folded && <ul>{entries.map((item, i) => entry(item, day, i))}</ul>}
+        </section>;
+      })}
+      <button className="queue-more" onClick={() => jump(offsetDay(start, span))}>{t('Next six weeks')} ↓</button>
+    </div>
+  </aside>;
+}
