@@ -332,6 +332,13 @@ wait('document.querySelector(".goals-trigger")')
 click('.goals-trigger')
 wait('document.querySelectorAll(".goal-connections path[d]").length === 3')
 assert layer_titles(2)==['Shopping','Prepare a talk']
+for card in ['[aria-label="Move or connect Workshop"] + .goal-box', '[aria-label="Move or connect Prepare a talk"] + .goal-box']:
+ click(card)
+ wait('''(()=>{const color=getComputedStyle(document.querySelector('.selected .goal-box')).borderColor;
+ const parts=document.querySelectorAll('.related .goal-box, .related .task-anchor, path.linked');
+ return document.querySelectorAll('path.linked').length===3 &&
+  document.querySelectorAll('.related').length===3 &&
+  [...parts].every(el=>getComputedStyle(el)[el.matches('path')?'stroke':'borderColor']===color)})()''')
 click('[aria-label="Show Workshop in task tree"]')
 wait('document.activeElement.getAttribute("aria-label")==="Workshop"')
 print('PASS: move and reorder goals and projects, link from either handle, undo, reload and reveal source')

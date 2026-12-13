@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { arrange, canConnect, columnsFor, GOALS_KEY, loadGraph, placeCard, projectRoots, toggleLink, type Card, type Graph, type Project } from './goals';
-import { autoLayout, downstream, mapEdges, removeLayer, type Edge } from './goalLayout';
+import { autoLayout, mapEdges, removeLayer, selectionPaths, type Edge } from './goalLayout';
 import { useGoalDrag, type Drop } from './goalDrag';
 import { useUI } from './preferences';
 import EditorIcon from './EditorIcon';
@@ -17,8 +17,8 @@ type Props = {
 };
 
 // Use real card positions so line endpoints follow wrapping, zoom and translations.
-function Connections({ edges, selected, descendants, centered, editing }: {
-  edges: Edge[]; selected?: string; descendants: Set<string>; centered: boolean; editing?: Edit;
+function Connections({ edges, selected, ancestors, descendants, centered, editing }: {
+  edges: Edge[]; selected?: string; ancestors: Set<string>; descendants: Set<string>; centered: boolean; editing?: Edit;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [paths, setPaths] = useState<string[]>([]);
@@ -76,7 +76,10 @@ function Connections({ edges, selected, descendants, centered, editing }: {
     return () => observer.disconnect();
   }, [edges, centered, editing?.level, editing?.slot, editing?.key]);
   return <svg ref={svg} className="goal-connections" aria-hidden="true">
-    {edges.map(({ from, to }, i) => <path key={i} d={paths[i]} className={selected === from || descendants.has(from) ? 'downstream' : selected === to ? 'linked' : ''} />)}
+    {edges.map(({ from, to }, i) => {
+      const linked = selected === from || descendants.has(from) || selected === to || ancestors.has(to);
+      return <path key={i} d={paths[i]} className={linked ? 'linked' : ''} />;
+    })}
   </svg>;
 }
 
@@ -110,8 +113,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   const edges = useMemo(() => mapEdges(cards), [cards]);
   const { drag, handlers, cancel } = useGoalDrag(drop);
   const highlight = editing || drag || linking ? undefined : selected;
-  const descendants = useMemo(() => downstream(edges, highlight), [edges, highlight]);
-  const related = new Set(edges.filter(e => e.to === highlight).map(e => e.from));
+  const { ancestors, descendants } = useMemo(() => selectionPaths(edges, highlight), [edges, highlight]);
   const source = cards.get(drag?.key ?? linking ?? '');
   const preview = drag?.drop;
   const focusKey = useRef<string | undefined>(undefined);
@@ -344,8 +346,8 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     const hint = goal && (goal.level > 1 && !goal.parents.length ? 'Needs a parent' :
       !branches.has(goal.id) && !goal.projects.length ? 'Needs a project' : '');
     const target = preview && 'target' in preview && preview.target === key;
-    const state = [goal ? 'goal-row' : 'goal-project', current === card && 'selected', related.has(key) && 'related',
-      descendants.has(key) && 'downstream',
+    const state = [goal ? 'goal-row' : 'goal-project', current === card && 'selected',
+      (ancestors.has(key) || descendants.has(key)) && 'related',
       source && source !== card && (valid ? 'available' : 'unavailable'), target && valid && 'drop-inside',
       source === card && 'origin'].filter(Boolean).join(' ');
     return <div key={key} className="goal-item">
@@ -420,7 +422,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     </div>}
     <div className="goal-scroll">
       <div className={`goal-canvas${centered ? ' centered' : ''}${edges.some(e => e.skip) ? ' long-links' : ''}`}>
-        <Connections edges={edges} selected={highlight} descendants={descendants} centered={centered} editing={editing} />
+        <Connections edges={edges} selected={highlight} ancestors={ancestors} descendants={descendants} centered={centered} editing={editing} />
         {layers}
       </div>
     </div>

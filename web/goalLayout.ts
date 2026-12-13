@@ -15,13 +15,20 @@ export function mapEdges(cards: Map<string, Card>): Edge[] {
   return edges;
 }
 
-// Card order is topological, so one forward pass includes shared descendants once.
-export function downstream(edges: Edge[], selected?: string) {
-  const reached = new Set<string>();
-  if (selected) for (const edge of edges) {
-    if (edge.from === selected || reached.has(edge.from)) reached.add(edge.to);
+// Edges follow layer order. Keep the two passes independent so shared
+// parents and children don't pull unrelated branches into the selection.
+export function selectionPaths(edges: Edge[], selected?: string) {
+  const ancestors = new Set<string>(), descendants = new Set<string>();
+  if (selected) {
+    for (const { from, to } of edges) {
+      if (from === selected || descendants.has(from)) descendants.add(to);
+    }
+    for (let i = edges.length - 1; i >= 0; i--) {
+      const { from, to } = edges[i];
+      if (to === selected || ancestors.has(to)) ancestors.add(from);
+    }
   }
-  return reached;
+  return { ancestors, descendants };
 }
 
 export function removeLayer(graph: Graph, columns: Card[][], home: number, level: number) {

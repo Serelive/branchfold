@@ -242,12 +242,31 @@ it('highlights every downstream path, including a shared project, without follow
   render(<App />);
   await user.click(button('Goals'));
   await user.click(screen.getByText('A'));
-  expect(document.querySelectorAll('[data-vertex].downstream')).toHaveLength(3);
-  expect(document.querySelectorAll('path.downstream')).toHaveLength(3);
-  expect(document.querySelector('.goal-project.downstream')).toBeTruthy();
-  expect(screen.getByText('B').closest('.downstream')).toBeNull();
+  expect(document.querySelectorAll('[data-vertex].related')).toHaveLength(3);
+  expect(document.querySelectorAll('path.linked')).toHaveLength(3);
+  expect(document.querySelector('.goal-project.related')).toBeTruthy();
+  expect(screen.getByText('B').closest('.related')).toBeNull();
   await user.keyboard('{F2}');
-  expect(document.querySelector('.downstream')).toBeNull();
+  expect(document.querySelector('.related, path.linked')).toBeNull();
+});
+
+it('traces both ways from a goal and all the way back from a project, excluding sibling links', async () => {
+  const user = userEvent.setup();
+  saveForest(localStorage, [root]);
+  localStorage.setItem(GOALS_KEY, JSON.stringify([goal('A'),goal('B'),goal('C',2,['A','B']),
+    goal('D',3,['C'],[projectKey('a','main')]), goal('E',2,['B'])]));
+  render(<App />);
+  await user.click(button('Goals'));
+  for (const title of ['D', 'Send proposal']) {
+    await user.click(screen.getByText(title));
+    for (const name of ['A', 'B', 'C', title === 'D' ? 'Send proposal' : 'D']) {
+      expect(screen.getByText(name).closest('.related')).toBeTruthy();
+    }
+    expect(screen.getByText('E').closest('.related')).toBeNull();
+    expect(document.querySelectorAll('path.linked')).toHaveLength(4);
+  }
+  await user.keyboard('{Escape}');
+  expect(document.querySelector('.related, path.linked')).toBeNull();
 });
 
 it('removes an empty layer, shifting project positions and retaining the remaining links', () => {
