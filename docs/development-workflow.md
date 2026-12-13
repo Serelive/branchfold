@@ -10,4 +10,4 @@ Archive completed reviews by absorbing lasting decisions into current references
 
 Commit coherent, validated changes. Agents need user authorization for publishing, pushes, branch switches, and GitHub settings changes.
 
-The current development round is b2. New round-specific documents use the `b2` prefix; established references and standard GitHub files keep their stable names.
+When a round needs a separate review document, use its identifier from [BRANCHES.md](../BRANCHES.md) as the filename prefix. Keep established references and standard GitHub files under their stable names.

@@ -97,3 +97,4 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Center card stacks and reduce crossings with undoable reordering within layers
   - [x] Verify 147 tests, TypeScript, both builds, six Firefox suites and VS Code integration
   - [x] Trace ancestors and descendants in workspace green, including shared paths. Verify colors in Firefox and branch isolation in [selection tests](tests/goals.test.tsx).
+  - [x] Merge the goal map into `main` and verify 148 tests, TypeScript, the extension build and the GitHub Pages build

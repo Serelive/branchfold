@@ -12,7 +12,7 @@ Branchfold is an experimental, local-first task tree editor. Break a rough objec
 - Keyboard editing, drag and drop, subtree focus, completion, and undo/redo.
 - Multiple tool labels per task, directory-style guides, light/dark themes, and English/Chinese controls.
 - Independent [browser workspaces](docs/user-guide.md#browser-workspaces) with local storage and per-workspace exports.
-- A [goal map](docs/user-guide.md#long-term-goals) linking long-term outcomes across levels to deliverable projects at the roots of your trees.
+- A [goal map](docs/user-guide.md#long-term-goals) that connects long-term goals to deliverable projects. Select a card to trace its paths in both directions, or use **Auto-layout** to reduce crossings.
 - A [time queue](docs/user-guide.md#time-queue) for scheduling and reordering tasks by day across browser workspaces or within a VS Code document.
 - Explicit file saving and conflict recovery in VS Code.
 
@@ -44,7 +44,9 @@ Run **Branchfold: Open Markdown Task Document** from the Command Palette. The ex
 
 ## Data and backups
 
-The web app stores workspaces in your browser profile. It does not synchronize devices or update imported files. Export each important workspace before clearing site data. Localhost and the hosted site have separate storage. VS Code saves the selected document only when requested and retains drafts for recovery.
+The web app stores workspaces and one shared goal map in your browser profile. It does not sync devices or update imported files. Localhost and the hosted site have separate storage. Export each important workspace to back up its tasks. **Workspace exports omit the shared goal map. Clearing site data erases it.**
+
+In VS Code, each document has its own map. **Save document** writes the checklist and map together. The extension keeps drafts for recovery.
 
 ## Contribute
 

@@ -8,6 +8,7 @@ Branchfold supports progressive task decomposition. Tasks may be actions, object
 - **One editor, two hosts.** Browser imports are independent copies with local storage/export. VS Code owns document access, explicit saves, external-edit detection, and recovery.
 - **Revision is central.** Creation, rename, movement, focus, and undo are core. Selection, text editing, focused view, and dragging are independent states.
 - **Completion is explicit.** Checking cascades to descendants; unchecking changes only that task. Child completion does not automatically complete parents or estimate progress.
+- **Goals explain why projects matter.** A [long-term goal](user-guide.md#long-term-goals) can depend on several deliverable projects, and a project can support several goals. The map links to tree roots. Work and completion stay in the task tree.
 - **Tools are labels.** Optional Markdown comments name tools without launching applications or transmitting tasks. See the [format reference](shared-editor.md).
 - **Compatibility matters.** Version-1 JSON backups remain supported. Unreadable saved data is retained; imports are previewed and reversible within session history.
 
@@ -15,6 +16,6 @@ Branchfold supports progressive task decomposition. Tasks may be actions, object
 
 Evaluate ordinary Markdown task-to-file links and compare the complete workflow with editing Markdown directly. Test portable paths and useful navigation before expanding the artifact model.
 
-Permanent Markdown task IDs, a standalone reader, multi-project views, and richer verification metadata remain hypotheses. Revisit them when usage demonstrates a need. Accounts, sync, and a backend are not required for the current workflow.
+Permanent Markdown task IDs, a standalone reader, an overview across project files, and richer verification metadata remain hypotheses. Revisit them when usage demonstrates a need. Accounts, sync, and a backend are not required for the current workflow.
 
 Historical reviews remain in the [archive](archive/README.md); the [task tree](../BRANCHES.md) identifies unfinished work.
