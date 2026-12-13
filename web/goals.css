@@ -31,18 +31,32 @@ main.with-goals { max-width: 1370px; }
 .goal-connections { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .goal-connections path { fill: none; stroke: var(--guide); stroke-width: 1.6; }
 .goal-connections path.linked { stroke: var(--path); stroke-width: 2.3; }
-.goal-column { position: relative; display: grid; align-content: start; gap: 12px; width: clamp(226px, 23vw, 280px); min-height: 184px; }
-.goal-column h3 { margin-inline: 30px; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.goal-column { position: relative; display: flex; flex-direction: column; gap: 12px; width: clamp(226px, 23vw, 280px); min-height: 184px; }
+.goal-column h3 { display: flex; align-items: center; min-height: 24px; justify-content: space-between; margin-inline: 30px; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 3px; }
 .goal-column button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 
-.goal-column > div { position: relative; }
+.goal-column > div, .goal-cards > div { position: relative; }
+.goal-column .goal-cards:empty { display: none; }
+.goal-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.centered .goal-cards { margin-block: auto; }
+.long-links .goal-column > div:last-child { padding-top: 16px; }
+
+.goal-column .remove-layer { border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 24px; height: 24px; padding: 0; text-align: center; }
+.goal-column .remove-layer:hover { background: var(--selection); color: var(--danger); }
 .goal-column .insert-before::before { content: ''; position: absolute; inset: -8px 5px auto; height: 3px; background: var(--blue); pointer-events: none; }
 .goal-column [data-vertex] { display: flex; align-items: center; gap: 5px; }
 .goal-column .drag-handle { margin: 0; padding: 0; }
 .goal-column .goal-box {
   flex: 1; min-width: 0; min-height: 56px; border-radius: 10px; font-size: 14px;
-  padding: 9px 13px; font-weight: 500; background: var(--surface);
+  border-width: var(--selection-width); padding: 7px 11px; font-weight: 500; background: var(--surface);
 }
+.goal-canvas { --descendant: #72ad6a; }
+:root[data-theme="dark"] .goal-canvas { --descendant: #b6e5a5; }
+.goal-connections path.downstream { stroke: var(--descendant); stroke-width: 2.6; }
+.goal-column .downstream .goal-box, .goal-column .downstream .drag-handle .task-anchor.parent:not(.folded):not(.checked) {
+  border-color: var(--descendant);
+}
+.goal-column .downstream .task-anchor.checked { background: var(--descendant); border-color: var(--descendant); }
 .goal-column .goal-box:hover, .goal-column .related .goal-box { border-color: var(--leaf); }
 .goal-column .selected .goal-box, .goal-column .origin .goal-box {
   color: var(--accent); border-color: var(--path); background: var(--selection);
@@ -58,7 +72,7 @@ main.with-goals { max-width: 1370px; }
 .goal-item > form + [data-vertex] { margin-top: 12px; }
 .goal-column .goal-project small { color: var(--path); }
 .goal-column small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
-.goal-column .new-goal { margin-inline: 29px; width: calc(100% - 58px); background: transparent; color: var(--accent); border: 1px dashed var(--guide); text-align: center; }
+.goal-column .new-goal { margin-inline: 29px; width: calc(100% - 58px); background: var(--surface); color: var(--accent); border: 1px dashed var(--guide); text-align: center; }
 .goal-column .new-goal:hover { background: var(--selection); }
 .goal-column .missing-project { color: var(--danger); margin-top: 4px; }
 .goal-form { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 4px; }
@@ -72,5 +86,6 @@ main.with-goals { max-width: 1370px; }
   .outline-editor .toolbar > .icon-button { width: 28px; }
 }
 .goal-map:focus { outline: none; }
-.goal-guide { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
-.goal-guide line { visibility: hidden; stroke: var(--path); stroke-width: 2; stroke-dasharray: 5 4; }
+.goal-map .goal-delete { width: min(220px, calc(100vw - 24px)); }
+.goal-delete .danger { border: 1px solid var(--danger); }
+.goal-delete .danger[data-over] { color: var(--surface); background: var(--danger); }

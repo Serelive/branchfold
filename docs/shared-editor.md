@@ -26,6 +26,10 @@ The [goal map](../web/GoalMap.tsx) is a separate view. The [graph rules](../web/
 
 [Map dragging](../web/goalDrag.ts) uses the workspace circle styling. From a left handle, the outer quarters of a card select insertion gaps. Its middle and both handles select a link. A right handle can only toggle links. Eligibility uses the same graph rules in both directions. Goals connect to adjacent goals, and terminal goals may link to projects anywhere farther right.
 
+Dragging a goal’s left handle reveals a delete target. Removing an empty layer renumbers the remaining layers and project placements. Shift+Enter saves the current title and focuses a new goal below it with the same parents. A sibling created from a project starts as a goal with no parents.
+
+[Map layout](../web/goalLayout.ts) traces descendants in layer order. Auto-layout alternates left-to-right and right-to-left passes, sorting connected cards by the average position of their neighbors. It keeps the order with the fewest estimated crossings, using shorter links to break ties. Isolated cards keep their slots. A change creates one undo step. Centering is temporary view state. The SVG measures handle positions and routes long links below the intervening cards, independently of the full map height.
+
 The starting project layer reads the actual roots of each source forest, independent of selection, focus and folds. Subtasks never appear as project endpoints. Project titles and completion come from the source. Moving a project to another browser workspace remaps its placement and links in the same write group as the task transfer, including undo and redo. Deleted or indented roots disappear from the graph. Missing references can be cleared explicitly.
 
 The browser keeps the shared graph in `branchfold.goals.v1`. Project keys combine workspace and task IDs to distinguish copies of the same backup. The original goal array remains readable. Custom layouts store the number of layers, the starting project layer and project positions alongside that array. The graph has its own undo history for the lifetime of the open view. Single-tree imports and exports stay separate from the shared graph.

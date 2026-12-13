@@ -25,6 +25,9 @@ Choose **Goals** and use **+ Goal** in Level 1 for your highest priorities. Sele
 - **Place a card** by dragging its left circle to a gap, the top or bottom edge of a card, or an empty layer. The blue line marks the insertion point. A map move preserves the original task tree. If the move breaks a link rule, only the affected links disappear. One undo restores the position and links together.
 - **Connect** by dragging either circle to the center of a darkened card or onto its handle. The right circle only changes links. Repeat the gesture to disconnect. You can also click one handle and then the target.
 - **Edit** by double-clicking the title. Enter saves and Esc cancels. Renaming a project updates its source task. Use **↗** to open it in the tree and work on its subtasks. **← Task tree** returns to your previous selection.
+- **Delete a goal** by dragging its left circle onto **Drop to delete goal**. This removes the goal and its links while keeping the other goals and projects. Use **×** beside an empty layer heading to remove that layer. The map keeps at least one layer.
+
+Select a goal to trace all its paths to lower goals and projects. The circles, borders and connecting lines light up together. **Centered** aligns the middle of each stack of cards along a common horizontal axis while the map is open. **Auto-layout** reorders cards within each layer to reduce crossings. It keeps every link and layer intact. Undo restores the previous order in one step.
 
 Goals connect across adjacent layers. For example, **Pursue summer research** can serve both **Improve research skills** and **Receive a PhD offer**. Only goals without lower goals can connect to projects, which must be farther right. A project can serve several goals and has only a left circle. To break a linked goal down further, disconnect its projects first.
 
@@ -35,12 +38,13 @@ Goals connect across adjacent layers. For example, **Pursue summer research** ca
 | Start or finish a connection | Space, then navigate and press Enter |
 | Edit the selected title | Enter or F2 |
 | Insert a goal after the selection | B |
+| Save the title and start a goal directly below it, sharing the current goal’s parents | Shift+Enter while editing |
 | Add the first or last goal in the next layer | C or Alt+C, or Ctrl+Enter or Ctrl+Alt+Enter while editing a goal |
 | Change layers while editing | Tab or Shift+Tab |
 | Delete a selected goal and its links | Backspace or Delete |
 | Undo or redo a map edit | Ctrl/Cmd+Z or Ctrl/Cmd+Shift+Z |
 
-Deleting a goal keeps the projects and other goals. Undo and redo apply to map edits while the map is open. A missing project link can be cleared, or you can restore the original root in the tree to reconnect it.
+Undo and redo apply to map edits while the map is open. A missing project link can be cleared, or you can restore the original root in the tree to reconnect it.
 
 The browser saves the shared map locally. Single-workspace exports contain only that tree. Clearing site data erases the map. In VS Code, **Save document** writes the map with the checklist. To reopen a document map, open its Markdown file through the extension. The **Import** controls copy tasks into the current tree and leave the current map in place.
 

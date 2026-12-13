@@ -335,3 +335,48 @@ assert layer_titles(2)==['Shopping','Prepare a talk']
 click('[aria-label="Show Workshop in task tree"]')
 wait('document.activeElement.getAttribute("aria-label")==="Workshop"')
 print('PASS: move and reorder goals and projects, link from either handle, undo, reload and reveal source')
+
+# Long links should clear the intervening layer, independent of the project list.
+js('localStorage.clear()')
+load([task('Project '+str(i)) for i in range(10)])
+def goal(name, level=1, parents=(), projects=()):
+ return dict(id=name,title=name,level=level,parents=parents,projects=projects)
+project_key = json.dumps(['main','Project 0'],separators=(',',':'))
+js('localStorage.setItem("branchfold.goals.v1",JSON.stringify(arguments[0]))', [
+ goal('Research'),goal('Teaching'),goal('Income',projects=[project_key]),
+ goal('Lecture',2,['Teaching']),goal('Paper',2,['Research'])])
+click('.goals-trigger')
+wait('document.querySelectorAll(".goal-connections path[d]").length===3')
+def bounds():
+ return js('''const path=[...document.querySelectorAll('.goal-connections path')].find(p=>p.getAttribute('d').includes('H'));
+ const middle=document.querySelectorAll('[data-layer="2"] [data-vertex]');
+ const y=Number(path.getAttribute('d').split(' H')[0].split(',').at(-1));
+ return [path.ownerSVGElement.getBoundingClientRect().top+y, middle[1].getBoundingClientRect().bottom]''')
+(ARTIFACTS/'goal-local.png').write_bytes(base64.b64decode(req('/screenshot')))
+bottom, middle = bounds()
+assert middle < bottom < middle+26,(bottom,middle)
+click('[aria-label="Connect Research"]')
+keys('\ue00c')
+click('[data-layer="1"] .goal-box')
+assert js('return getComputedStyle(document.querySelector(".goal-box")).borderLeftWidth')=='3px'
+button('Auto-layout')
+assert (layer_titles(1).index('Research') < layer_titles(1).index('Teaching')) == (layer_titles(2).index('Paper') < layer_titles(2).index('Lecture'))
+assert layer_titles(1)[-1]=='Income'
+button('Centered')
+wait('document.querySelector(".goal-canvas.centered")')
+centers=js('''return [...document.querySelectorAll('.goal-cards')].map(el=>{const r=el.getBoundingClientRect();return r.top+r.height/2})''')
+assert max(centers)-min(centers)<2,centers
+(ARTIFACTS/'goal-centered.png').write_bytes(base64.b64decode(req('/screenshot')))
+button('Centered')
+pointer_actions([point_to('[aria-label="Move or connect Research"]'), {'type':'pointerDown','button':0},
+                 {'type':'pointerMove','origin':'pointer','duration':120,'x':24,'y':8}])
+wait('document.querySelector("[data-goal-delete]")')
+assert not js('return document.querySelector(".goal-guide")')
+pointer_actions([point_to('[data-goal-delete]'),{'type':'pointerUp','button':0}])
+assert 'Research' not in layer_titles(1)
+click('.goal-head [aria-label="Undo"]')
+assert 'Research' in layer_titles(1)
+click('[data-layer="2"] .goal-box')
+keys('\ue007',('\ue008','\ue007'),*'Sibling','\ue007')
+assert layer_titles(2)[1]=='Sibling',layer_titles(2)
+print('PASS: local routing, crossing reduction, centered view, goal deletion, undo and Shift+Enter')

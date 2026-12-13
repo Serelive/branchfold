@@ -166,7 +166,7 @@ export function arrange(graph: Graph, columns: Card[][], home: number): Graph {
     }];
   });
   const depth = columns.length;
-  const natural = home === depth && !positions.length && columns[home - 1].every(c => c.project) &&
+  const natural = depth >= 2 && home === depth && !positions.length && columns[home - 1].every(c => c.project) &&
     columns.slice(0, -1).every(col => col.length || depth === 2);
   return natural ? { goals } : { goals, layout: { depth, home, positions } };
 }

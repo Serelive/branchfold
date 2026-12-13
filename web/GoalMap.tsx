@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { arrange, canConnect, columnsFor, GOALS_KEY, loadGraph, placeCard, projectRoots, toggleLink, type Card, type Graph, type Project } from './goals';
+import { autoLayout, downstream, mapEdges, removeLayer, type Edge } from './goalLayout';
 import { useGoalDrag, type Drop } from './goalDrag';
 import { useUI } from './preferences';
 import EditorIcon from './EditorIcon';
@@ -15,30 +16,54 @@ type Props = {
   onClose: () => void;
 };
 
-type Edge = { from: string; to: string; skip: boolean };
-
 // Use real card positions so line endpoints follow wrapping, zoom and translations.
-function Connections({ edges, selected }: { edges: Edge[]; selected?: string }) {
+function Connections({ edges, selected, descendants, centered, editing }: {
+  edges: Edge[]; selected?: string; descendants: Set<string>; centered: boolean; editing?: Edit;
+}) {
   const svg = useRef<SVGSVGElement>(null);
   const [paths, setPaths] = useState<string[]>([]);
   useLayoutEffect(() => {
     const canvas = svg.current!.parentElement!;
     const cards = Array.from(canvas.querySelectorAll<HTMLElement>('[data-vertex]'));
+    const layers = Array.from(canvas.querySelectorAll<HTMLElement>('.goal-column'));
     const draw = () => {
+      const origin = canvas.getBoundingClientRect();
+      const floors = layers.map(layer => {
+        const items = layer.querySelectorAll('.goal-item, .goal-form');
+        return Array.from(items).reduce((bottom, item) => Math.max(bottom, item.getBoundingClientRect().bottom),
+          layer.querySelector('h3')!.getBoundingClientRect().bottom) - origin.top;
+      });
+      const controls = layers.map(layer => layer.querySelector('.new-goal')?.getBoundingClientRect());
       const rects = new Map(cards.map(card => [card.dataset.vertex, {
+        layer: layers.indexOf(card.closest<HTMLElement>('.goal-column')!),
         left: card.querySelector('.handle-left')!.getBoundingClientRect(),
         right: card.querySelector('.handle-right')?.getBoundingClientRect(),
       }]));
-      const origin = canvas.getBoundingClientRect();
-      let lane = 0;
+      const lanes = new Map<number, number>();
       setPaths(edges.map(({ from, to, skip }) => {
-        const a = rects.get(from)!.right!, b = rects.get(to)!.left;
+        const start = rects.get(from)!, end = rects.get(to)!;
+        const a = start.right!, b = end.left;
         const x = a.left + a.width / 2 - origin.left, y = a.top + a.height / 2 - origin.top;
         const u = b.left + b.width / 2 - origin.left, v = b.top + b.height / 2 - origin.top;
         const mid = (x + u) / 2;
-        if (!skip) return `M${x},${y} C${mid},${y} ${mid},${v} ${u},${v}`;
-        // Earlier terminal goals bypass deeper columns below the cards.
-        const bottom = origin.height - 14 - lane++ * 5;
+        if (!skip && end.layer === start.layer + 1) return `M${x},${y} C${mid},${y} ${mid},${v} ${u},${v}`;
+        // Only intervening columns obstruct a long link. Route in the
+        // space between the last card and the add control.
+        const floor = Math.max(...floors.slice(start.layer + 1, end.layer));
+        const buttons = controls.slice(start.layer + 1, end.layer)
+          .filter((r): r is DOMRect => !!r).sort((a, b) => a.top - b.top);
+        if (Math.min(y, v) > floor + 10 && buttons.every(r =>
+          Math.min(y, v) > r.bottom - origin.top + 4 || Math.max(y, v) < r.top - origin.top - 4)) {
+          return `M${x},${y} C${mid},${y} ${mid},${v} ${u},${v}`;
+        }
+        const lane = lanes.get(floor) ?? 0;
+        lanes.set(floor, lane + 1);
+        let bottom = floor + 9 + (lane % 4) * 4;
+        for (const rect of buttons) {
+          if (bottom >= rect.top - origin.top - 4 && bottom <= rect.bottom - origin.top + 4) {
+            bottom = rect.bottom - origin.top + 8;
+          }
+        }
         return `M${x},${y} C${x+38},${y} ${x+6},${bottom} ${x+44},${bottom} H${u-44} C${u-6},${bottom} ${u-38},${v} ${u},${v}`;
       }));
     };
@@ -47,10 +72,11 @@ function Connections({ edges, selected }: { edges: Edge[]; selected?: string }) 
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     cards.forEach(card => observer.observe(card));
+    layers.forEach(layer => observer.observe(layer));
     return () => observer.disconnect();
-  }, [edges]);
+  }, [edges, centered, editing?.level, editing?.slot, editing?.key]);
   return <svg ref={svg} className="goal-connections" aria-hidden="true">
-    {edges.map(({ from, to }, i) => <path key={i} d={paths[i]} className={selected === from || selected === to ? 'linked' : ''} />)}
+    {edges.map(({ from, to }, i) => <path key={i} d={paths[i]} className={selected === from || descendants.has(from) ? 'downstream' : selected === to ? 'linked' : ''} />)}
   </svg>;
 }
 
@@ -61,7 +87,7 @@ function start(initial?: Graph) {
   } catch { return null; }
 }
 
-type Edit = { title: string; key?: string; project?: Project; level: number; slot: number; parent?: string; insert?: boolean };
+type Edit = { title: string; parents?: string[]; key?: string; project?: Project; level: number; slot: number; parent?: string; insert?: boolean };
 type Step = { graph: Graph } | { project: Project; title: string };
 
 export default function GoalMap({ sources, unavailable, initial, onChange, onRenameProject, onReveal, onClose }: Props) {
@@ -69,6 +95,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   const [map, setMap] = useState(() => start(initial));
   const [past, setPast] = useState<Step[]>([]);
   const [future, setFuture] = useState<Step[]>([]);
+  const [centered, setCentered] = useState(false);
   const [selected, select] = useState<string>();
   const [editing, edit] = useState<Edit>();
   const [message, setMessage] = useState('');
@@ -80,15 +107,11 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   const cards = useMemo(() => new Map(columns.flat().map(c => [c.key, c])), [columns]);
   const current = selected ? cards.get(selected) : undefined;
   const branches = new Set(goals.flatMap(g => g.parents));
-  const edges = useMemo(() => goals.flatMap(g => [
-    ...g.parents.map(id => ({ from: 'g'+id, to: 'g'+g.id, skip: false })),
-    ...g.projects.flatMap(key => {
-      const p = cards.get('p'+key);
-      return p ? [{ from: 'g'+g.id, to: p.key, skip: p.level > g.level + 1 }] : [];
-    }),
-  ]), [goals, cards, editing?.level, editing?.slot]);
-  const related = new Set(edges.flatMap(e => e.from === selected ? [e.to] : e.to === selected ? [e.from] : []));
-  const { drag, guide, handlers, cancel } = useGoalDrag(drop);
+  const edges = useMemo(() => mapEdges(cards), [cards]);
+  const { drag, handlers, cancel } = useGoalDrag(drop);
+  const highlight = editing || drag || linking ? undefined : selected;
+  const descendants = useMemo(() => downstream(edges, highlight), [edges, highlight]);
+  const related = new Set(edges.filter(e => e.to === highlight).map(e => e.from));
   const source = cards.get(drag?.key ?? linking ?? '');
   const preview = drag?.drop;
   const focusKey = useRef<string | undefined>(undefined);
@@ -148,6 +171,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     const card = cards.get(key);
     if (!card) return;
     link(undefined);
+    if ('remove' in dest) { remove(card); return; }
     if ('slot' in dest) { move(card, dest.level, dest.slot); return; }
     const other = cards.get(dest.target);
     if (!other || !canConnect(goals, card, other)) {
@@ -178,7 +202,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     const insert = card.level === columns.length || (card.level + 1 === home && home === columns.length && columns[home-1].every(c => c.project));
     create(card.level + 1, last && !insert ? columns[card.level].length : 0, card, insert);
   }
-  function submit() {
+  function submit(sibling = false) {
     if (!editing) return;
     const { key, level, slot, parent, insert } = editing;
     const title = editing.title.trim();
@@ -192,16 +216,21 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
       else if (card.project) {
         if (!change({ project: card.project, title })) return;
       } else if (!change({ graph: { ...graph, goals: goals.map(g => g === card.goal ? { ...g, title } : g) } })) return;
-      focus(card.key);
+      if (sibling) {
+        edit({ title: '', level: card.level, slot: columns[card.level - 1].indexOf(card) + 1, parents: card.goal?.parents });
+      } else focus(card.key);
       return true;
     }
-    const goal = { id: crypto.randomUUID(), title, level, parents: parent ? [parent] : [], projects: [] };
+    const goal = { id: crypto.randomUUID(), title, level, parents: editing.parents ?? (parent ? [parent] : []), projects: [] };
     const next = columns.map(col => col.slice());
     if (insert) next.splice(level - 1, 0, []);
     next[level - 1].splice(slot, 0, { goal, key: 'g'+goal.id, title, level });
     const newHome = insert && level <= home ? home + 1 : home;
     const updated = arrange(graph, next, newHome);
-    if (change({ graph: updated })) focus('g'+goal.id);
+    if (change({ graph: updated })) {
+      focus('g'+goal.id);
+      if (sibling) edit({ title: '', level, slot: slot + 1, parents: goal.parents });
+    }
   }
   function remove(card: Card) {
     if (!card.goal) return;
@@ -224,7 +253,10 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     }
     if (drag) return;
     if (target instanceof HTMLInputElement) {
-      if (editing?.key && e.key === 'Backspace' && !editing.title && !e.repeat) {
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.repeat) submit(true);
+      } else if (editing?.key && e.key === 'Backspace' && !editing.title && !e.repeat) {
         const card = cards.get(editing.key);
         if (card?.goal) { e.preventDefault(); remove(card); }
       } else if (editing?.key && (e.key === 'Tab' || (e.ctrlKey && e.key.startsWith('Arrow')))) {
@@ -286,7 +318,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   }
 
   if (!map) return <p role="alert" className="warning">{t('Could not read the goal map. Stored data is unchanged.')}</p>;
-  const form = <form className="goal-form" onSubmit={e => { e.preventDefault(); submit(); }}>
+  const form = <form key={editing?.key ?? editing?.slot} className="goal-form" onSubmit={e => { e.preventDefault(); submit(); }}>
     <input autoFocus aria-label={t(current?.project && editing?.key ? 'Project title' : 'Goal title')}
       placeholder={t('Goal title')} value={editing?.title ?? ''}
       onFocus={e => e.target.select()}
@@ -313,6 +345,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
       !branches.has(goal.id) && !goal.projects.length ? 'Needs a project' : '');
     const target = preview && 'target' in preview && preview.target === key;
     const state = [goal ? 'goal-row' : 'goal-project', current === card && 'selected', related.has(key) && 'related',
+      descendants.has(key) && 'downstream',
       source && source !== card && (valid ? 'available' : 'unavailable'), target && valid && 'drop-inside',
       source === card && 'origin'].filter(Boolean).join(' ');
     return <div key={key} className="goal-item">
@@ -338,9 +371,17 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     const level = i + 1;
     const slot = preview && 'slot' in preview && preview.level === level ? preview.slot : -1;
     const adding = editing && !editing.key && !editing.insert && editing.level === level;
+    const heading = home === level ? t('Deliverable projects') : t('Level {n}', { n: level });
+    const canRemove = !rows.length && columns.length > 1 && !editing && !unavailable.length;
     return <div key={level} className={'goal-column' + (home === level ? ' project-column' : '')} data-layer={level}>
-      <h3>{home === level ? t('Deliverable projects') : t('Level {n}', { n: level })}</h3>
-      {rows.map((card, index) => <div key={card.key} className={slot === index ? 'insert-before' : ''}>{renderCard(card, index)}</div>)}
+      <h3>{heading}
+        {canRemove && <button className="remove-layer" aria-label={t('Remove empty layer {name}', { name: heading })}
+          title={t('Remove empty layer {name}', { name: heading })}
+          onClick={() => change({ graph: removeLayer(graph, columns, home, level) })}>×</button>}
+      </h3>
+      <div className="goal-cards">
+        {rows.map((card, index) => <div key={card.key} className={slot === index ? 'insert-before' : ''}>{renderCard(card, index)}</div>)}
+      </div>
       <div className={slot === rows.length ? 'insert-before' : ''}>
         {adding ? editing.slot === rows.length && form :
           <button className="new-goal" disabled={!!editing}
@@ -358,22 +399,28 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
       <h2>{t('Long-term goals')}</h2>
       <button className="icon-button" aria-label={t('Undo')} disabled={!past.length} onClick={() => change(past.at(-1)!, 'undo')}><EditorIcon name="undo" /></button>
       <button className="icon-button" aria-label={t('Redo')} disabled={!future.length} onClick={() => change(future.at(-1)!, 'redo')}><EditorIcon name="redo" /></button>
-      {current && !editing && <>
-        <button aria-pressed={!!linking} onClick={() => linking ? link(undefined) : activate(current, true)}>{t('Connect')}</button>
-        {current.goal && <button className="danger" onClick={() => remove(current)}>{t('Delete goal')}</button>}
-      </>}
+      <button disabled={!!editing || !edges.length} onClick={() => {
+        const next = autoLayout(graph, columns, home, edges);
+        if (next === graph) setMessage('No better order found.');
+        else change({ graph: next });
+      }}>{t('Auto-layout')}</button>
+      <button aria-pressed={centered} onClick={() => setCentered(!centered)}>{t('Centered')}</button>
       <button className="add-level" disabled={!!editing || columns.length >= 1000}
         onClick={() => create(newLevel, 0, current?.level === newLevel - 1 ? current : undefined, true)}>{t('+ Level')}</button>
     </div>
     <p role="status"><span className="mode">{t(mode)}</span>{' '}
       {source ? t('Drop on a dark card to toggle its link. Use the left handle at an edge to move.') :
-        message ? t(message) : editing ? t('Enter to save · Esc to cancel') :
+        message ? t(message) : editing ? t('Enter to save · Shift+Enter for a sibling · Esc to cancel') :
         t('Drag left circles to place cards. Drop on a card to link. Double-click a title to edit.')}</p>
     {!!unavailable.length && <p role="alert">{t('Could not read {names}', { names: unavailable.join(', ') })}</p>}
-    <svg className="goal-guide" aria-hidden="true"><line ref={guide} /></svg>
+    {drag?.side === 'left' && source?.goal && <div className={'drag-actions goal-delete' + (drag.above ? ' above' : '')} data-goal-delete="">
+      <span className="danger" data-task-drop="goal" data-over={preview && 'remove' in preview || undefined}>
+        {t('Drop to delete goal')}
+      </span>
+    </div>}
     <div className="goal-scroll">
-      <div className="goal-canvas" style={{ paddingBottom: 28 + edges.filter(e => e.skip).length * 5 }}>
-        <Connections edges={edges} selected={selected} />
+      <div className={`goal-canvas${centered ? ' centered' : ''}${edges.some(e => e.skip) ? ' long-links' : ''}`}>
+        <Connections edges={edges} selected={highlight} descendants={descendants} centered={centered} editing={editing} />
         {layers}
       </div>
     </div>

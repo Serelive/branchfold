@@ -2,6 +2,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { autoLayout, mapEdges, removeLayer } from '../web/goalLayout';
 import App from '../web/App';
 import { canConnect, columnsFor, placeCard, connectGoals, connectProject, GOALS_KEY, loadGoals, projectKey, projectRoots, readGoals, removeGoal, type Goal } from '../web/goals';
 import { exportPlan, importPlan, parsePlan, planSignature, serializePlan } from '../web/goalDocument';
@@ -75,7 +76,8 @@ it('creates a shared map, edits connections, reloads and opens the correct works
   await user.dblClick(screen.getByText('Summer research'));
   await user.clear(screen.getByLabelText('Goal title'));
   await user.keyboard('Internship{Enter}');
-  await user.click(button('Delete goal'));
+  expect(screen.queryByRole('button', { name: 'Delete goal' })).toBeNull();
+  await user.keyboard('{Delete}');
   expect(saved()).toHaveLength(1);
   await user.click(button('Undo'));
   expect(saved()[1].title).toBe('Internship');
@@ -131,7 +133,8 @@ it('allows keyboard linking across three levels and exits to the original outlin
   render(<App />);
   await user.click(button('Goals'));
   await user.click(screen.getByText('A'));
-  await user.click(button('Connect'));
+  expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  await user.keyboard(' ');
   screen.getByText('B').focus();
   await user.keyboard('{Enter}');
   expect(saved()[1].parents).toEqual(['A']);
@@ -214,4 +217,79 @@ it('keeps the map usable when the only project moves into an empty level', () =>
   const plan = importPlan(exportPlan([root], moved.goals, moved.layout));
   expect(columnsFor(plan, projectRoots([plan])).columns.map(col => col.length)).toEqual([1,0]);
   expect(parsePlan(serializePlan([root], moved.goals, moved.layout)).layout).toEqual(moved.layout);
+});
+
+it('saves a goal and focuses each new sibling immediately below, keeping all parent links', async () => {
+  const user = userEvent.setup();
+  localStorage.setItem(GOALS_KEY, JSON.stringify([goal('A'), goal('B'), goal('C',2,['A','B']), goal('D',2)]));
+  render(<App />);
+  await user.click(button('Goals'));
+  await user.dblClick(screen.getByText('C'));
+  await user.keyboard('First{Shift>}{Enter}{/Shift}');
+  expect(document.activeElement).toBe(screen.getByLabelText('Goal title'));
+  expect(saved()[2].title).toBe('First');
+  await user.keyboard('Second{Shift>}{Enter}{/Shift}Third{Enter}');
+  expect(saved().map(g => g.title)).toEqual(['A','B','First','Second','Third','D']);
+  expect(saved().slice(2,5).every(g => g.parents.join() === 'A,B')).toBe(true);
+  expect(document.activeElement?.textContent).toContain('Third');
+});
+
+it('highlights every downstream path, including a shared project, without following other parents', async () => {
+  const user = userEvent.setup();
+  saveForest(localStorage, [root]);
+  localStorage.setItem(GOALS_KEY, JSON.stringify([goal('A'),goal('B'),goal('C',2,['A','B']),
+    goal('D',3,['C'],[projectKey('a','main')]), goal('E',2,['B'])]));
+  render(<App />);
+  await user.click(button('Goals'));
+  await user.click(screen.getByText('A'));
+  expect(document.querySelectorAll('[data-vertex].downstream')).toHaveLength(3);
+  expect(document.querySelectorAll('path.downstream')).toHaveLength(3);
+  expect(document.querySelector('.goal-project.downstream')).toBeTruthy();
+  expect(screen.getByText('B').closest('.downstream')).toBeNull();
+  await user.keyboard('{F2}');
+  expect(document.querySelector('.downstream')).toBeNull();
+});
+
+it('removes an empty layer, shifting project positions and retaining the remaining links', () => {
+  const graph = { goals: [goal('A',1,[],['a']), goal('B',3), goal('C',4,['B'])],
+    layout: { depth: 5, home: 5, positions: [{ key: 'a', level: 4, index: 0 }] } };
+  const projects = projectRoots([{ forest: [root] }]);
+  const { columns, home } = columnsFor(graph, projects);
+  expect(removeLayer(graph, columns, home, 1)).toBe(graph);
+  const next = removeLayer(graph, columns, home, 2);
+  expect(next.layout).toEqual({ depth: 4, home: 4, positions: [{key:'a',level:3,index:0}] });
+  expect(next.goals).toEqual([goal('A',1,[],['a']), goal('B',2), goal('C',3,['B'])]);
+  const withoutHome = removeLayer(next, columnsFor(next, projects).columns, 4, 4);
+  expect(withoutHome.layout?.depth).toBe(3);
+  expect(withoutHome.goals).toEqual(next.goals);
+});
+
+it('can remove the initial empty layer and undo without changing a task', async () => {
+  const user = userEvent.setup();
+  saveForest(localStorage, [root]);
+  render(<App />);
+  await user.click(button('Goals'));
+  await user.click(button('Remove empty layer Level 1'));
+  expect(document.querySelectorAll('[data-layer]')).toHaveLength(1);
+  expect(screen.getByText('Send proposal')).toBeTruthy();
+  await user.click(button('Undo'));
+  expect(document.querySelectorAll('[data-layer]')).toHaveLength(2);
+});
+
+it('reduces crossings with fixed layers, shared edges, skipped links and isolated cards', () => {
+  const graph = { goals: [goal('A'),goal('B'),goal('isolated'),goal('C',2,['B'],['a']),goal('D',2,['A'],['b']),
+    goal('shared',2,['A','B']),goal('early',1,[],['a'])],
+    layout: { depth: 4, home: 4, positions: [] } };
+  const projects = projectRoots([{forest: [root,{...root,id:'b'}]}]);
+  const { columns, home } = columnsFor(graph, projects);
+  const edgesFor = (rows: typeof columns) => mapEdges(new Map(rows.flat().map(c => [c.key,c])));
+  const next = autoLayout(graph, columns, home, edgesFor(columns));
+  const after = columnsFor(next, projects).columns;
+  const keys = (rows: typeof columns) => rows.map(col => col.map(c => c.key).sort());
+  expect(keys(after)).toEqual(keys(columns));
+  expect(after[0][2].title).toBe('isolated');
+  expect(after[0].findIndex(c => c.title==='A') < after[0].findIndex(c => c.title==='B')).toBe(
+    after[1].findIndex(c => c.title==='D') < after[1].findIndex(c => c.title==='C'));
+  expect(new Set(edgesFor(after))).toEqual(new Set(edgesFor(columns)));
+  expect(columns[1][0].title).toBe('C');
 });

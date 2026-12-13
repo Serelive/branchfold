@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
-export type Drop = { target: string } | { level: number; slot: number };
-type Drag = { key: string; side: 'left' | 'right'; drop?: Drop };
+export type Drop = { remove: true } | { target: string } | { level: number; slot: number };
+type Drag = { key: string; side: 'left' | 'right'; above: boolean; drop?: Drop };
 
 function hitTest(x: number, y: number, side: Drag['side']): Drop | undefined {
   const hit = document.elementFromPoint(x, y);
+  if (side === 'left' && hit?.closest('[data-goal-delete]')) return { remove: true };
   const column = hit?.closest<HTMLElement>('[data-layer]');
   if (!column) return;
   const level = Number(column.dataset.layer);
@@ -27,23 +28,15 @@ function hitTest(x: number, y: number, side: Drag['side']): Drop | undefined {
 
 export function useGoalDrag(onDrop: (key: string, drop: Drop) => void) {
   const [drag, setDrag] = useState<Drag>();
-  const pointer = useRef<{ id: number; handle: HTMLElement; x: number; y: number; key: string; side: Drag['side'] } | undefined>(undefined);
-  const guide = useRef<SVGLineElement>(null);
+  const pointer = useRef<Drag & { id: number; handle: HTMLElement; x: number; y: number } | undefined>(undefined);
   const moved = useRef(false);
 
   function preview(x: number, y: number) {
     const start = pointer.current;
     if (!start) return;
-    const { key, side, handle } = start;
+    const { key, side, above } = start;
     const drop = hitTest(x, y, side);
-    const line = guide.current!;
-    const rect = handle.getBoundingClientRect();
-    line.setAttribute('x1', String(rect.left + rect.width / 2));
-    line.setAttribute('y1', String(rect.top + rect.height / 2));
-    line.setAttribute('x2', String(x));
-    line.setAttribute('y2', String(y));
-    line.style.visibility = drop && 'slot' in drop ? 'hidden' : 'visible';
-    setDrag({ key, side, drop });
+    setDrag({ key, side, above, drop });
   }
 
   useEffect(() => {
@@ -71,14 +64,14 @@ export function useGoalDrag(onDrop: (key: string, drop: Drop) => void) {
   function cancel() {
     pointer.current = undefined;
     setDrag(undefined);
-    if (guide.current) guide.current.style.visibility = 'hidden';
   }
   function handlers(key: string, side: Drag['side'], activate: () => void) {
     return {
       onPointerDown(e: PointerEvent<HTMLButtonElement>) {
         if (e.button !== 0 || !e.isPrimary) return;
         moved.current = false;
-        pointer.current = { key, side, id: e.pointerId, handle: e.currentTarget, x: e.clientX, y: e.clientY };
+        pointer.current = { key, side, id: e.pointerId, handle: e.currentTarget, x: e.clientX, y: e.clientY,
+          above: e.clientY > window.innerHeight - 100 };
         e.currentTarget.setPointerCapture?.(e.pointerId);
       },
       onPointerMove(e: PointerEvent) {
@@ -100,5 +93,5 @@ export function useGoalDrag(onDrop: (key: string, drop: Drop) => void) {
       onClick(e: React.MouseEvent) { if (!moved.current || !e.detail) activate(); },
     };
   }
-  return { drag, guide, handlers, cancel };
+  return { drag, handlers, cancel };
 }

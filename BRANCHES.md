@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: review goal placement, links and keyboard editing with real projects across workspaces. Next, check deep maps, the tool strip and queue on a touch device.
+Current focus: try auto-layout and centered view on dense goal maps across workspaces. Next, check drag deletion, the tool strip and queue on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -90,3 +90,9 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Highlight valid connections and undo a move together with any invalidated links
   - [x] Edit titles in place and persist custom layouts across reloads and Markdown saves
   - [x] Verify 142 tests, both builds, six Firefox suites and VS Code integration
+
+- [x] Improve [goal map layout and editing](docs/user-guide.md#long-term-goals)
+  - [x] Add Shift+Enter for siblings, drag deletion and removal of empty layers
+  - [x] Highlight descendant paths, match workspace border thickness and shorten links across layers
+  - [x] Center card stacks and reduce crossings with undoable reordering within layers
+  - [x] Verify 147 tests, TypeScript, both builds, six Firefox suites and VS Code integration
