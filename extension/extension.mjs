@@ -53,8 +53,8 @@ export async function openDocument(context, uri) {
         }
         if (message.type === 'export') {
           if (!['json', 'md'].includes(message.format)) throw new Error('Unknown export format.');
-          const { forest, goals } = parsePlan(message.tree);
-          const content = message.format === 'md' ? exportPlan(forest, goals) : serializePlan(forest, goals);
+          const { forest, goals, layout } = parsePlan(message.tree);
+          const content = message.format === 'md' ? exportPlan(forest, goals, layout) : serializePlan(forest, goals, layout);
           const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.joinPath(uri, '..', `branchfold-backup.${message.format}`), filters: { 'Task backup': [message.format] } });
           if (!target) return;
           if (target.toString() === uri.toString()) throw new Error('Use Save document to update the open file. Choose another path for an export.');
@@ -80,7 +80,7 @@ export async function openDocument(context, uri) {
     subscriptions.forEach(subscription => subscription.dispose());
     if (draft) {
       let content; let language = 'markdown';
-      try { const { forest, goals } = parsePlan(draft.tree); content = exportPlan(forest, goals); }
+      try { const { forest, goals, layout } = parsePlan(draft.tree); content = exportPlan(forest, goals, layout); }
       catch { content = draft.tree; language = 'json'; }
       const recovery = await vscode.workspace.openTextDocument({ language, content });
       await vscode.window.showTextDocument(recovery);

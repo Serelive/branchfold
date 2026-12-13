@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { connectGoals, connectProject, GOALS_KEY, loadGoals, projectRoots, removeGoal, type Goal } from './goals';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { arrange, canConnect, columnsFor, GOALS_KEY, loadGraph, placeCard, projectRoots, toggleLink, type Card, type Graph, type Project } from './goals';
+import { useGoalDrag, type Drop } from './goalDrag';
 import { useUI } from './preferences';
 import EditorIcon from './EditorIcon';
 import './goals.css';
@@ -7,8 +8,9 @@ import './goals.css';
 type Props = {
   sources: Parameters<typeof projectRoots>[0];
   unavailable: string[];
-  initial?: Goal[];
-  onChange?: (goals: Goal[]) => void;
+  initial?: Graph;
+  onRenameProject: (project: Project, title: string) => boolean;
+  onChange?: (graph: Graph) => void;
   onReveal: (id: string, workspace?: string) => void;
   onClose: () => void;
 };
@@ -23,13 +25,16 @@ function Connections({ edges, selected }: { edges: Edge[]; selected?: string }) 
     const canvas = svg.current!.parentElement!;
     const cards = Array.from(canvas.querySelectorAll<HTMLElement>('[data-vertex]'));
     const draw = () => {
-      const rects = new Map(cards.map(card => [card.dataset.vertex, card.getBoundingClientRect()]));
+      const rects = new Map(cards.map(card => [card.dataset.vertex, {
+        left: card.querySelector('.handle-left')!.getBoundingClientRect(),
+        right: card.querySelector('.handle-right')?.getBoundingClientRect(),
+      }]));
       const origin = canvas.getBoundingClientRect();
       let lane = 0;
       setPaths(edges.map(({ from, to, skip }) => {
-        const a = rects.get(from)!, b = rects.get(to)!;
-        const x = a.right - origin.left, y = a.top + a.height / 2 - origin.top;
-        const u = b.left - origin.left, v = b.top + b.height / 2 - origin.top;
+        const a = rects.get(from)!.right!, b = rects.get(to)!.left;
+        const x = a.left + a.width / 2 - origin.left, y = a.top + a.height / 2 - origin.top;
+        const u = b.left + b.width / 2 - origin.left, v = b.top + b.height / 2 - origin.top;
         const mid = (x + u) / 2;
         if (!skip) return `M${x},${y} C${mid},${y} ${mid},${v} ${u},${v}`;
         // Earlier terminal goals bypass deeper columns below the cards.
@@ -49,202 +54,327 @@ function Connections({ edges, selected }: { edges: Edge[]; selected?: string }) 
   </svg>;
 }
 
-function start(initial?: Goal[]) {
+function start(initial?: Graph) {
   try {
     const raw = initial ? null : localStorage.getItem(GOALS_KEY);
-    return { raw, goals: initial ?? loadGoals(raw) };
+    return { raw, graph: initial ?? loadGraph(raw) };
   } catch { return null; }
 }
 
-export default function GoalMap({ sources, unavailable, initial, onChange, onReveal, onClose }: Props) {
+type Edit = { title: string; key?: string; project?: Project; level: number; slot: number; parent?: string; insert?: boolean };
+type Step = { graph: Graph } | { project: Project; title: string };
+
+export default function GoalMap({ sources, unavailable, initial, onChange, onRenameProject, onReveal, onClose }: Props) {
   const { t } = useUI();
   const [map, setMap] = useState(() => start(initial));
-  const [past, setPast] = useState<Goal[][]>([]);
-  const [future, setFuture] = useState<Goal[][]>([]);
+  const [past, setPast] = useState<Step[]>([]);
+  const [future, setFuture] = useState<Step[]>([]);
   const [selected, select] = useState<string>();
-  const [editing, edit] = useState<{ level: number; id?: string; title: string }>();
+  const [editing, edit] = useState<Edit>();
   const [message, setMessage] = useState('');
   const [linking, link] = useState<string>();
   const panel = useRef<HTMLElement>(null);
-  const guide = useRef<SVGLineElement>(null);
-  const drag = useRef<{ x: number; y: number; active: boolean } | null>(null);
-  useLayoutEffect(() => { panel.current?.focus(); }, []);
-  const goals = map?.goals ?? [];
-  const projects = projectRoots(sources);
-  const roots = new Set(projects.map(p => p.key));
-  const depth = goals.reduce((max, g) => Math.max(max, g.level), 1);
-  const current = goals.find(goal => goal.id === selected);
+  const graph = map?.graph ?? { goals: [] };
+  const { goals } = graph;
+  const { columns, home } = useMemo(() => columnsFor(graph, projectRoots(sources)), [graph, sources]);
+  const cards = useMemo(() => new Map(columns.flat().map(c => [c.key, c])), [columns]);
+  const current = selected ? cards.get(selected) : undefined;
   const branches = new Set(goals.flatMap(g => g.parents));
-  const edges = goals.flatMap(g => [
+  const edges = useMemo(() => goals.flatMap(g => [
     ...g.parents.map(id => ({ from: 'g'+id, to: 'g'+g.id, skip: false })),
-    ...g.projects.filter(key => roots.has(key)).map(key => ({ from: 'g'+g.id, to: 'p'+key, skip: g.level < depth })),
-  ]);
-  const selectedKey = current && 'g' + current.id;
-  const related = new Set(edges.flatMap(e => e.from === selectedKey ? [e.to] : e.to === selectedKey ? [e.from] : []));
+    ...g.projects.flatMap(key => {
+      const p = cards.get('p'+key);
+      return p ? [{ from: 'g'+g.id, to: p.key, skip: p.level > g.level + 1 }] : [];
+    }),
+  ]), [goals, cards, editing?.level, editing?.slot]);
+  const related = new Set(edges.flatMap(e => e.from === selected ? [e.to] : e.to === selected ? [e.from] : []));
+  const { drag, guide, handlers, cancel } = useGoalDrag(drop);
+  const source = cards.get(drag?.key ?? linking ?? '');
+  const preview = drag?.drop;
+  const focusKey = useRef<string | undefined>(undefined);
 
+  useLayoutEffect(() => { panel.current?.focus(); }, []);
   useLayoutEffect(() => {
-    if (editing) return;
-    const cards = panel.current?.querySelectorAll<HTMLButtonElement>('.goal-row [data-vertex]');
-    const card = Array.from(cards ?? []).find(el => el.dataset.vertex === 'g' + selected);
-    if (!document.activeElement || document.activeElement === document.body) (card ?? panel.current)?.focus();
-  }, [editing, selected, map]);
+    if (editing || !focusKey.current) return;
+    const rows = Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-vertex]') ?? []);
+    const row = rows.find(el => el.dataset.vertex === focusKey.current);
+    (row?.querySelector<HTMLElement>('.goal-box') ?? panel.current)?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    focusKey.current = undefined;
+  });
 
-  function change(next: Goal[], direction?: 'undo' | 'redo') {
-    if (!map || next === goals) return;
-    let raw = map.raw;
-    if (onChange) onChange(next);
-    else if (!initial) try {
-      if (localStorage.getItem(GOALS_KEY) !== raw) throw new Error();
-      raw = JSON.stringify(next);
-      localStorage.setItem(GOALS_KEY, raw);
-    } catch {
-      setMessage('Could not save the map. Check browser storage and reopen Goals.'); return;
+  function focus(key?: string) {
+    focusKey.current = key ?? 'panel';
+    select(key);
+  }
+  function change(step: Step, direction?: 'undo' | 'redo') {
+    if (!map) return;
+    let inverse: Step;
+    if ('project' in step) {
+      if (!onRenameProject(step.project, step.title)) {
+        setMessage('Project changed. Reopen Goals before editing it.'); return;
+      }
+      inverse = { project: { ...step.project, title: step.title }, title: step.project.title };
+    } else {
+      const next = step.graph;
+      if (next === graph) return;
+      let raw = map.raw;
+      if (onChange) onChange(next);
+      else if (!initial) try {
+        if (localStorage.getItem(GOALS_KEY) !== raw) throw new Error();
+        raw = JSON.stringify(next.layout ? next : next.goals);
+        localStorage.setItem(GOALS_KEY, raw);
+      } catch {
+        setMessage('Could not save the map. Check browser storage and reopen Goals.'); return;
+      }
+      inverse = { graph };
+      setMap({ graph: next, raw });
     }
-    setMap({ goals: next, raw });
-    setPast(direction === 'undo' ? past.slice(0, -1) : [...past, goals].slice(-100));
-    setFuture(direction === 'undo' ? [...future, goals] : direction === 'redo' ? future.slice(0, -1) : []);
+    if (direction) focusKey.current = selected ?? 'panel';
+    setPast(direction === 'undo' ? past.slice(0, -1) : [...past, inverse].slice(-100));
+    setFuture(direction === 'undo' ? [...future, inverse] : direction === 'redo' ? future.slice(0, -1) : []);
     edit(undefined); link(undefined); setMessage('');
+    return true;
+  }
+  function move(card: Card, level: number, slot: number) {
+    const next = placeCard(graph, columns, home, card, level, slot);
+    if (change({ graph: next })) {
+      const removed = edges.length - next.goals.reduce((n,g) => n + g.parents.length + g.projects.filter(k => cards.has('p'+k)).length, 0);
+      if (removed) setMessage('Invalid links removed. Undo restores the move and links.');
+      focus(card.key);
+    }
+  }
+  function drop(key: string, dest: Drop) {
+    const card = cards.get(key);
+    if (!card) return;
+    link(undefined);
+    if ('slot' in dest) { move(card, dest.level, dest.slot); return; }
+    const other = cards.get(dest.target);
+    if (!other || !canConnect(goals, card, other)) {
+      setMessage('Link adjacent goals, or a terminal goal to a project farther right.'); return;
+    }
+    change({ graph: toggleLink(graph, card, other) });
+    focus(card.key);
+  }
+  function activate(card: Card, handle = false) {
+    if (editing) return;
+    if (linking && linking !== card.key) { drop(linking, { target: card.key }); return; }
+    setMessage(''); select(card.key);
+    link(handle && !linking ? card.key : undefined);
+  }
+  function rename(card: Card) {
+    if (editing) return;
+    setMessage(''); link(undefined); select(card.key);
+    edit({ key: card.key, project: card.project, level: card.level, slot: columns[card.level - 1].indexOf(card), title: card.title });
+  }
+  function create(level: number, slot: number, parent?: Card, insert = false) {
+    setMessage(''); link(undefined);
+    edit({ level, slot, title: '', insert, parent: parent?.goal && !parent.goal.projects.length ? parent.goal.id : undefined });
+  }
+  function child(card: Card, last: boolean) {
+    if (!card.goal || card.goal.projects.length) {
+      setMessage('Disconnect projects before creating a lower goal.'); return;
+    }
+    const insert = card.level === columns.length || (card.level + 1 === home && home === columns.length && columns[home-1].every(c => c.project));
+    create(card.level + 1, last && !insert ? columns[card.level].length : 0, card, insert);
   }
   function submit() {
-    const title = editing?.title.trim();
-    if (!editing || !title) return;
-    const id = editing.id ?? crypto.randomUUID();
-    const parents = current && current.level + 1 === editing.level && !current.projects.length ? [current.id] : [];
-    change(editing.id ? goals.map(g => g.id === id ? { ...g, title } : g)
-      : [...goals, { id, level: editing.level, title, projects: [], parents }]);
-    select(id);
-  }
-  function target(source: Goal, vertex: string) {
-    select(source.id); link(undefined);
-    if (vertex.startsWith('p')) {
-      if (branches.has(source.id)) { setMessage('Connect projects to the last goal on a path.'); return; }
-      change(connectProject(goals, source, vertex.slice(1), roots));
-    } else {
-      const other = goals.find(g => 'g'+g.id === vertex);
-      if (!other || other === source) return;
-      if (Math.abs(source.level - other.level) !== 1) { setMessage('Choose a goal in a neighboring level.'); return; }
-      const next = connectGoals(goals, source, other);
-      if (next === goals) { setMessage('Disconnect the projects before adding a lower goal.'); return; }
-      change(next);
+    if (!editing) return;
+    const { key, level, slot, parent, insert } = editing;
+    const title = editing.title.trim();
+    if (!title) return;
+    const card = key ? cards.get(key) : undefined;
+    if (key && (!card || editing.project?.title !== card.project?.title)) {
+      setMessage('Project changed. Reopen Goals before editing it.'); return;
     }
-  }
-  function pointerMove(event: PointerEvent, g: Goal) {
-    const start = drag.current;
-    if (!start || Math.hypot(start.x - event.clientX, start.y - event.clientY) < 6) return;
-    if (!start.active) {
-      start.active = true;
-      select(g.id); link(g.id); setMessage('');
+    if (card) {
+      if (card.title === title) edit(undefined);
+      else if (card.project) {
+        if (!change({ project: card.project, title })) return;
+      } else if (!change({ graph: { ...graph, goals: goals.map(g => g === card.goal ? { ...g, title } : g) } })) return;
+      focus(card.key);
+      return true;
     }
-    const line = guide.current!;
-    const box = event.currentTarget.getBoundingClientRect();
-    line.setAttribute('x1', String(event.clientX < box.left ? box.left : box.right));
-    line.setAttribute('y1', String(box.top + box.height / 2));
-    line.setAttribute('x2', String(event.clientX));
-    line.setAttribute('y2', String(event.clientY));
-    line.style.visibility = 'visible';
+    const goal = { id: crypto.randomUUID(), title, level, parents: parent ? [parent] : [], projects: [] };
+    const next = columns.map(col => col.slice());
+    if (insert) next.splice(level - 1, 0, []);
+    next[level - 1].splice(slot, 0, { goal, key: 'g'+goal.id, title, level });
+    const newHome = insert && level <= home ? home + 1 : home;
+    const updated = arrange(graph, next, newHome);
+    if (change({ graph: updated })) focus('g'+goal.id);
   }
-  function pointerUp(event: PointerEvent, g: Goal) {
-    if (!drag.current?.active) { drag.current = null; return; }
-    guide.current!.style.visibility = 'hidden';
-    const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-vertex]');
-    link(undefined);
-    if (hit?.dataset.vertex) target(g, hit.dataset.vertex);
-    // A captured pointer may dispatch a click back on the source after drop.
-    setTimeout(() => { drag.current = null; }, 0);
+  function remove(card: Card) {
+    if (!card.goal) return;
+    const rows = columns[card.level - 1];
+    const index = rows.indexOf(card);
+    const next = columns.map(col => col.filter(c => c !== card));
+    if (change({ graph: arrange(graph, next, home) })) focus((rows[index+1] ?? rows[index-1])?.key);
   }
-  function cancel() {
-    if (drag.current?.active) { drag.current = null; link(undefined); guide.current!.style.visibility = 'hidden'; }
-    else if (editing) edit(undefined);
-    else if (linking) link(undefined);
-    else if (current) select(undefined);
-    else onClose();
-    setMessage('');
+  function keyboard(e: KeyboardEvent) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const target = e.target as HTMLElement;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (drag) cancel();
+      else if (editing) { edit(undefined); focus(selected); }
+      else if (linking) link(undefined);
+      else if (current) focus();
+      else onClose();
+      setMessage(''); return;
+    }
+    if (drag) return;
+    if (target instanceof HTMLInputElement) {
+      if (editing?.key && e.key === 'Backspace' && !editing.title && !e.repeat) {
+        const card = cards.get(editing.key);
+        if (card?.goal) { e.preventDefault(); remove(card); }
+      } else if (editing?.key && (e.key === 'Tab' || (e.ctrlKey && e.key.startsWith('Arrow')))) {
+        e.preventDefault();
+        const card = cards.get(editing.key);
+        if (!card) return;
+        const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+        const delta = e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1;
+        const level = vertical ? card.level : card.level + delta;
+        const index = columns[card.level - 1].indexOf(card);
+        if (columns[level - 1]) {
+          const slot = vertical ? index + (delta < 0 ? -1 : 2) : Math.min(index, columns[level - 1].length);
+          const next = placeCard(graph, columns, home, card, level, slot);
+          if (change({ graph: next })) edit({ ...editing, level });
+        }
+      } else if (editing?.key && e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        const card = cards.get(editing.key);
+        if (card?.goal && editing.title.trim() && !card.goal.projects.length && submit()) child(card, e.altKey);
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      const next = (e.shiftKey ? future : past).at(-1);
+      if (next) change(next, e.shiftKey ? 'redo' : 'undo');
+      return;
+    }
+    const card = cards.get(target.closest<HTMLElement>('[data-vertex]')?.dataset.vertex ?? '');
+    if (!card || !target.matches('.goal-box') || editing) return;
+    const rows = columns[card.level - 1], i = rows.indexOf(card);
+    const delta = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1;
+    if (e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+      const level = vertical ? card.level : card.level + delta;
+      const col = columns[level - 1];
+      if (!col) return;
+      if (e.ctrlKey || e.metaKey) {
+        move(card, level, vertical ? i + (delta < 0 ? -1 : 2) : Math.min(i, col.length));
+      } else {
+        const next = col[vertical ? i + delta : Math.min(i, col.length - 1)];
+        if (next) focus(next.key);
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) return;
+    switch (e.key.toLowerCase()) {
+      case 'enter': case 'f2':
+        if (linking) activate(card); else rename(card);
+        break;
+      case 'b': create(card.level, i + 1); break;
+      case 'c': if (card.goal) child(card, e.altKey); break;
+      case 'delete': case 'backspace': remove(card); break;
+      case ' ': activate(card, true); break;
+      default: return;
+    }
+    e.preventDefault();
   }
 
   if (!map) return <p role="alert" className="warning">{t('Could not read the goal map. Stored data is unchanged.')}</p>;
   const form = <form className="goal-form" onSubmit={e => { e.preventDefault(); submit(); }}>
-    <input autoFocus aria-label={t('Goal title')} placeholder={t('Goal title')} value={editing?.title ?? ''}
+    <input autoFocus aria-label={t(current?.project && editing?.key ? 'Project title' : 'Goal title')}
+      placeholder={t('Goal title')} value={editing?.title ?? ''}
+      onFocus={e => e.target.select()}
       onKeyDown={e => { if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }}
       onChange={e => edit({ ...editing!, title: e.target.value })} />
     <button className="primary" disabled={!editing?.title.trim()}>{t('Save')}</button>
-    <button type="button" onClick={() => edit(undefined)}>{t('Cancel')}</button>
+    <button type="button" onClick={() => { edit(undefined); focus(selected); }}>{t('Cancel')}</button>
   </form>;
 
-  return <section className="goal-map" ref={panel} tabIndex={-1} aria-label={t('Long-term goals')} onKeyDown={e => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLInputElement)) {
-      e.preventDefault();
-      const next = (e.shiftKey ? future : past).at(-1);
-      if (next) change(next, e.shiftKey ? 'redo' : 'undo');
-    }
-  }}>
+  function handle(card: Card, side: 'left' | 'right') {
+    const label = t(side === 'left' ? 'Move or connect {title}' : 'Connect {title}', { title: card.title || t('Untitled task') });
+    return <button className={'drag-handle handle-'+side} disabled={!!editing} aria-label={label} title={label}
+      {...handlers(card.key, side, () => activate(card, true))}>
+      <span className={'task-anchor parent' + (card.project?.done ? ' checked' : '')} aria-hidden="true">
+        {card.project?.done && <span className="anchor-check">✓</span>}
+      </span>
+    </button>;
+  }
+  function renderCard(card: Card, index: number) {
+    const { goal, project, key } = card;
+    const title = card.title || t('Untitled task');
+    const valid = source && canConnect(goals, source, card);
+    const hint = goal && (goal.level > 1 && !goal.parents.length ? 'Needs a parent' :
+      !branches.has(goal.id) && !goal.projects.length ? 'Needs a project' : '');
+    const target = preview && 'target' in preview && preview.target === key;
+    const state = [goal ? 'goal-row' : 'goal-project', current === card && 'selected', related.has(key) && 'related',
+      source && source !== card && (valid ? 'available' : 'unavailable'), target && valid && 'drop-inside',
+      source === card && 'origin'].filter(Boolean).join(' ');
+    return <div key={key} className="goal-item">
+      {!editing?.key && !editing?.insert && editing?.level === card.level && editing.slot === index && form}
+      <div data-vertex={key} className={state}>
+        {handle(card, 'left')}
+        {editing?.key === key ? form :
+          <button className="goal-box" aria-pressed={current === card}
+            onClick={() => activate(card)} onDoubleClick={() => rename(card)}>
+            {project?.name && <small>{project.name}</small>}
+            {title}{hint && <small>{t(hint)}</small>}
+          </button>}
+        {goal ? handle(card, 'right') :
+          <button className="open-project" aria-label={t('Show {title} in task tree', { title })}
+            onClick={() => onReveal(project.id, project.workspace)}>↗</button>}
+      </div>
+      {goal?.projects.some(k => !cards.has('p'+k)) && <button className="missing-project" disabled={!!unavailable.length}
+        onClick={() => change({ graph: { ...graph, goals: goals.map(g => g === goal ? { ...g, projects: g.projects.filter(k => cards.has('p'+k)) } : g) } })}>
+        {t('Clear missing project links')}</button>}
+    </div>;
+  }
+  function renderLayer(rows: Card[], i: number) {
+    const level = i + 1;
+    const slot = preview && 'slot' in preview && preview.level === level ? preview.slot : -1;
+    const adding = editing && !editing.key && !editing.insert && editing.level === level;
+    return <div key={level} className={'goal-column' + (home === level ? ' project-column' : '')} data-layer={level}>
+      <h3>{home === level ? t('Deliverable projects') : t('Level {n}', { n: level })}</h3>
+      {rows.map((card, index) => <div key={card.key} className={slot === index ? 'insert-before' : ''}>{renderCard(card, index)}</div>)}
+      <div className={slot === rows.length ? 'insert-before' : ''}>
+        {adding ? editing.slot === rows.length && form :
+          <button className="new-goal" disabled={!!editing}
+            onClick={() => create(level, rows.length, current?.level === level - 1 ? current : undefined)}>{t('+ Goal')}</button>}
+      </div>
+    </div>;
+  }
+  const layers = columns.map(renderLayer);
+  const newLevel = columns[home-1].every(c => c.project) && home === columns.length ? home : columns.length + 1;
+  if (editing?.insert) layers.splice(editing.level - 1, 0, <div key="new" className="goal-column">
+    <h3>{t('Level {n}', { n: editing.level })}</h3>{form}</div>);
+  const mode = editing ? 'Editing' : 'Navigation';
+  return <section className="goal-map" ref={panel} tabIndex={-1} aria-label={t('Long-term goals')} onKeyDown={keyboard}>
     <div className="goal-head">
       <h2>{t('Long-term goals')}</h2>
       <button className="icon-button" aria-label={t('Undo')} disabled={!past.length} onClick={() => change(past.at(-1)!, 'undo')}><EditorIcon name="undo" /></button>
       <button className="icon-button" aria-label={t('Redo')} disabled={!future.length} onClick={() => change(future.at(-1)!, 'redo')}><EditorIcon name="redo" /></button>
       {current && !editing && <>
-        <button aria-pressed={!!linking} onClick={() => { link(linking ? undefined : current.id); setMessage(''); }}>{t('Connect')}</button>
-        <button onClick={() => edit(current)}>{t('Rename')}</button>
-        <button className="danger" onClick={() => { change(removeGoal(goals, current)); select(undefined); }}>{t('Delete goal')}</button>
+        <button aria-pressed={!!linking} onClick={() => linking ? link(undefined) : activate(current, true)}>{t('Connect')}</button>
+        {current.goal && <button className="danger" onClick={() => remove(current)}>{t('Delete goal')}</button>}
       </>}
-      {!!goals.length && <button className="add-level" onClick={() => edit({ level: depth + 1, title: '' })}>{t('+ Level')}</button>}
+      <button className="add-level" disabled={!!editing || columns.length >= 1000}
+        onClick={() => create(newLevel, 0, current?.level === newLevel - 1 ? current : undefined, true)}>{t('+ Level')}</button>
     </div>
-    <p role="status">{message ? t(message) : linking ? t('Choose a neighboring goal or a project. Repeat to disconnect. Esc cancels.')
-      : t('Drag a goal to a neighboring level or a project to toggle a link. Select a goal for more options.')}</p>
+    <p role="status"><span className="mode">{t(mode)}</span>{' '}
+      {source ? t('Drop on a dark card to toggle its link. Use the left handle at an edge to move.') :
+        message ? t(message) : editing ? t('Enter to save · Esc to cancel') :
+        t('Drag left circles to place cards. Drop on a card to link. Double-click a title to edit.')}</p>
     {!!unavailable.length && <p role="alert">{t('Could not read {names}', { names: unavailable.join(', ') })}</p>}
     <svg className="goal-guide" aria-hidden="true"><line ref={guide} /></svg>
     <div className="goal-scroll">
       <div className="goal-canvas" style={{ paddingBottom: 28 + edges.filter(e => e.skip).length * 5 }}>
-        <Connections edges={edges} selected={selectedKey} />
-        {Array.from({ length: Math.max(depth, editing?.level ?? 1) }, (_, i) => i + 1).map(level =>
-          <div key={level} className="goal-column">
-            <h3>{t('Level {n}', { n: level })}</h3>
-            {goals.filter(g => g.level === level).map(g => {
-              const missing = g.projects.some(key => !roots.has(key));
-              const hint = g.level > 1 && !g.parents.length ? 'Needs a parent' :
-                !branches.has(g.id) && !g.projects.length ? 'Needs a project' : '';
-              return <div className="goal-row" key={g.id}>
-                <button data-vertex={'g'+g.id} className={related.has('g'+g.id) ? 'related' : ''} aria-pressed={g === current}
-                  onPointerDown={e => {
-                    if (e.button !== 0 || !e.isPrimary) return;
-                    drag.current = { x: e.clientX, y: e.clientY, active: false };
-                    e.currentTarget.setPointerCapture?.(e.pointerId);
-                  }}
-                  onPointerMove={e => pointerMove(e, g)} onPointerUp={e => pointerUp(e, g)}
-                  onPointerCancel={() => { drag.current = null; link(undefined); guide.current!.style.visibility = 'hidden'; }}
-                  onClick={() => {
-                    if (drag.current?.active) return;
-                    if (linking && current) target(current, 'g'+g.id);
-                    else { select(current === g ? undefined : g.id); setMessage(''); }
-                  }}>
-                  {g.title}{hint && <small>{t(hint)}</small>}
-                </button>
-                {missing && <button className="missing-project" disabled={!!unavailable.length}
-                  onClick={() => change(goals.map(goal => goal === g ? { ...goal, projects: goal.projects.filter(k => roots.has(k)) } : goal))}>
-                  {t('Clear missing project links')}</button>}
-                {editing?.id === g.id && form}
-              </div>;
-            })}
-            {editing?.level === level && !editing.id ? form :
-              <button className="new-goal" onClick={() => edit({ level, title: '' })}>{t('+ Goal')}</button>}
-          </div>)}
-        <div className="goal-column project-column">
-          <h3>{t('Deliverable projects')}</h3>
-          {projects.map(p => {
-            const title = p.title || t('Untitled task');
-            const open = () => onReveal(p.id, p.workspace);
-            return <div className="goal-project" data-vertex={'p'+p.key} key={p.key}>
-              <button className={related.has('p'+p.key) ? 'related' : ''} aria-pressed={current ? related.has('p'+p.key) : undefined}
-                onClick={() => current ? target(current, 'p'+p.key) : open()}>
-                {p.name && <small>{p.name}</small>}
-                {p.done && <span aria-label={t('Completed')}>✓ </span>}{title}
-              </button>
-              <button aria-label={t('Show {title} in task tree', { title })} onClick={open}>↗</button>
-            </div>;
-          })}
-          <p>{t('Each root task is a project with a finish you control. Open it to work in the tree.')}</p>
-        </div>
+        <Connections edges={edges} selected={selected} />
+        {layers}
       </div>
     </div>
   </section>;

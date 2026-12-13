@@ -59,7 +59,9 @@ exports.run = async function () {
           await waitFor(() => document.querySelector('.goal-form button:enabled.primary'));
           document.querySelector('.goal-form .primary').click();
           await waitFor(() => document.querySelector('.goal-row'));
-          document.querySelector('.goal-project button').click();
+          document.querySelector('.goal-row .handle-right').click();
+          await waitFor(() => document.querySelector('.goal-project.available'));
+          document.querySelector('.goal-project .handle-left').click();
           await waitFor(() => document.querySelector('.goal-connections path[d]'));
           document.querySelector('.goal-head [aria-label="Undo"]').click();
           await waitFor(() => !document.querySelector('.goal-connections path'));

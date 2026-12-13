@@ -294,16 +294,44 @@ click('.new-goal')
 keys(*'Teaching', '\ue007')
 click('.add-level')
 keys(*'Prepare a talk', '\ue007')
-parent = '.goal-column:nth-of-type(1) .goal-row button'
-child = '.goal-column:nth-of-type(2) .goal-row button'
-drag_queue(parent, child)
-drag_queue(child, '.goal-project button')
+parent = '[data-layer="1"] .goal-row'
+child = '[data-layer="2"] .goal-row'
+def point_to(selector):
+ return {'type':'pointerMove','origin':js('return document.querySelector(arguments[0])',selector),'duration':120,'x':0,'y':0}
+pointer_actions([point_to(parent+' .handle-right'), {'type':'pointerDown','button':0}, point_to(child+' .handle-left')])
+wait('document.querySelector(".goal-row.available.drop-inside") && document.querySelector(".goal-row.unavailable")')
+(ARTIFACTS/'goal-drag.png').write_bytes(base64.b64decode(req('/screenshot')))
+pointer_actions([{'type':'pointerUp','button':0}])
+drag_queue(child+' .handle-left', '.goal-project .goal-box')
 wait('document.querySelectorAll(".goal-connections path[d]").length === 3')
 (ARTIFACTS/'goals.png').write_bytes(base64.b64decode(req('/screenshot')))
+assert not js('return document.querySelector(".goal-project .handle-right")')
+def layer_titles(n):
+ return js('return Array.from(document.querySelectorAll(arguments[0]),b=>[...b.childNodes].find(x=>x.nodeType===3).textContent)',f'[data-layer="{n}"] .goal-box')
+drag_queue('[aria-label="Move or connect Teaching"]', parent+' .goal-box', -21)
+assert layer_titles(1)==['Teaching','Research'],layer_titles(1)
+drag_queue('[aria-label="Move or connect Teaching"]', child+' .goal-box', -21)
+assert layer_titles(2)==['Teaching','Prepare a talk'],layer_titles(2)
+wait('document.querySelectorAll(".goal-connections path").length === 2')
+click('.goal-head [aria-label="Undo"]')
+assert layer_titles(1)==['Teaching','Research']
+wait('document.querySelectorAll(".goal-connections path").length === 3')
+drag_queue('.goal-project .handle-left', child+' .goal-box', 21)
+assert layer_titles(2)==['Prepare a talk','Workshop']
+wait('document.querySelectorAll(".goal-connections path").length === 2')
+click('.goal-head [aria-label="Undo"]')
+drag_queue('[aria-label="Move or connect Shopping"]', child+' .goal-box', -21)
+assert layer_titles(2)==['Shopping','Prepare a talk']
+drag_queue('[aria-label="Connect Research"]', child+' .goal-box', -21)
+wait('document.querySelectorAll(".goal-connections path").length === 2')
+drag_queue('[aria-label="Connect Research"]', child+' .goal-box')
+wait('document.querySelectorAll(".goal-connections path").length === 3')
+(ARTIFACTS/'goal-handles.png').write_bytes(base64.b64decode(req('/screenshot')))
 req('/refresh', {})
 wait('document.querySelector(".goals-trigger")')
 click('.goals-trigger')
 wait('document.querySelectorAll(".goal-connections path[d]").length === 3')
+assert layer_titles(2)==['Shopping','Prepare a talk']
 click('[aria-label="Show Workshop in task tree"]')
 wait('document.activeElement.getAttribute("aria-label")==="Workshop"')
-print('PASS: drag goal links across levels, reload and reveal a project in its source workspace')
+print('PASS: move and reorder goals and projects, link from either handle, undo, reload and reveal source')

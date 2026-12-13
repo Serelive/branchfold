@@ -20,13 +20,27 @@ In VS Code, open a separate Markdown file for each area and switch between edito
 
 Use a root task for a deliverable project with a finish you control, such as **Submit the UCL application**. Put an outcome such as **Receive a PhD offer** in **Goals**. The browser shows one map across workspaces and labels each project with its workspace. VS Code shows the current document.
 
-1. Choose **Goals** and use **+ Goal** in Level 1 for your highest priorities. Enter a title and press Enter.
-2. Select a goal and choose **+ Level** to add a more specific goal. A new goal connects to the selected goal one level above when that parent has no project links. Use **+ Goal** to add more goals in an existing level.
-3. Drag between neighboring levels to connect goals. For example, **Pursue summer research** can support both **Improve research skills** and **Receive a PhD offer**. Repeat a connection to remove it. With a keyboard, select a goal, choose **Connect**, then activate the other goal.
-4. Drag a terminal goal onto a project, or select the goal and click the project title. Several projects can serve one goal, and each project can serve several goals. To break a linked goal down further, disconnect its projects first.
-5. Use **↗** to open the original project and work on its tasks. The map shows project completion and leaves the outcome for you to assess. **← Task tree** returns to your previous selection.
+Choose **Goals** and use **+ Goal** in Level 1 for your highest priorities. Select a goal and choose **+ Level** to add a more specific goal. A new goal connects to the selected goal one level above when that parent has no project links. **Deliverable projects** is the starting layer for root tasks. You can mix goals and projects in any layer.
 
-Select a goal to rename or delete it. Deleting a goal removes its connections and keeps the projects and other goals. Undo and redo apply to map edits while the map is open. A missing project link can be cleared, or you can restore the original root in the tree to reconnect it.
+- **Place a card** by dragging its left circle to a gap, the top or bottom edge of a card, or an empty layer. The blue line marks the insertion point. A map move preserves the original task tree. If the move breaks a link rule, only the affected links disappear. One undo restores the position and links together.
+- **Connect** by dragging either circle to the center of a darkened card or onto its handle. The right circle only changes links. Repeat the gesture to disconnect. You can also click one handle and then the target.
+- **Edit** by double-clicking the title. Enter saves and Esc cancels. Renaming a project updates its source task. Use **↗** to open it in the tree and work on its subtasks. **← Task tree** returns to your previous selection.
+
+Goals connect across adjacent layers. For example, **Pursue summer research** can serve both **Improve research skills** and **Receive a PhD offer**. Only goals without lower goals can connect to projects, which must be farther right. A project can serve several goals and has only a left circle. To break a linked goal down further, disconnect its projects first.
+
+| In the goal map | Keyboard |
+| --- | --- |
+| Navigate between cards | Arrow keys |
+| Move within or across layers | Ctrl/Cmd + arrows |
+| Start or finish a connection | Space, then navigate and press Enter |
+| Edit the selected title | Enter or F2 |
+| Insert a goal after the selection | B |
+| Add the first or last goal in the next layer | C or Alt+C, or Ctrl+Enter or Ctrl+Alt+Enter while editing a goal |
+| Change layers while editing | Tab or Shift+Tab |
+| Delete a selected goal and its links | Backspace or Delete |
+| Undo or redo a map edit | Ctrl/Cmd+Z or Ctrl/Cmd+Shift+Z |
+
+Deleting a goal keeps the projects and other goals. Undo and redo apply to map edits while the map is open. A missing project link can be cleared, or you can restore the original root in the tree to reconnect it.
 
 The browser saves the shared map locally. Single-workspace exports contain only that tree. Clearing site data erases the map. In VS Code, **Save document** writes the map with the checklist. To reopen a document map, open its Markdown file through the extension. The **Import** controls copy tasks into the current tree and leave the current map in place.
 

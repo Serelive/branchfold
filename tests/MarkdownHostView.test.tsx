@@ -100,8 +100,9 @@ it('keeps goals in the document draft and explicit save, isolated from the brows
   snapshot('- [ ] Submit\n  - [ ] Draft\n', 1);
   await user.click(screen.getByLabelText('Goals'));
   expect(document.querySelectorAll('.goal-project')).toHaveLength(1);
-  await user.click(screen.getByText('+ Goal'));
+  await user.click(screen.getAllByText('+ Goal')[0]);
   await user.keyboard('Apply{Enter}');
+  await user.click(screen.getByLabelText('Connect Apply'));
   await user.click(screen.getByText('Submit'));
   const draft = postMessage.mock.calls.at(-1)![0];
   expect(draft).toMatchObject({ type: 'draft', dirty: true });

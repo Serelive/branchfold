@@ -22,11 +22,13 @@ Each workspace records the same move in its history. Undo and redo update both t
 
 ## Long-term goals
 
-The [goal map](../web/GoalMap.tsx) is a separate view. The [graph rules](../web/goals.ts) store a title, level, parent IDs and project references for each goal. Edges between goals always span one level. A goal with children delegates project links to the ends of those paths. Incomplete paths can be saved during planning. Deleting the last goal in a level closes the gap and leaves former children available for reconnection.
+The [goal map](../web/GoalMap.tsx) is a separate view. The [graph rules](../web/goals.ts) store a title, level, parent IDs and project references for each goal. Edges between goals always span one level. A goal with children delegates project links to the ends of those paths. Incomplete paths can be saved during planning. Empty layers remain available as drop targets. A move filters links against the resulting levels and records the placement and disconnections as one history step.
 
-The project column reads the actual roots of each source forest, independent of selection, focus and folds. Subtasks never appear as project endpoints. Project titles and completion come from the source. Moving a project to another browser workspace remaps its links in the same write group as the task transfer, including undo and redo. Deleted or indented roots disappear from the graph. Missing references can be cleared explicitly.
+[Map dragging](../web/goalDrag.ts) uses the workspace circle styling. From a left handle, the outer quarters of a card select insertion gaps. Its middle and both handles select a link. A right handle can only toggle links. Eligibility uses the same graph rules in both directions. Goals connect to adjacent goals, and terminal goals may link to projects anywhere farther right.
 
-The browser keeps the shared graph in `branchfold.goals.v1`. Project keys combine workspace and task IDs to distinguish copies of the same backup. The graph has its own undo history for the lifetime of the open view. Single-tree imports and exports stay separate from the shared graph.
+The starting project layer reads the actual roots of each source forest, independent of selection, focus and folds. Subtasks never appear as project endpoints. Project titles and completion come from the source. Moving a project to another browser workspace remaps its placement and links in the same write group as the task transfer, including undo and redo. Deleted or indented roots disappear from the graph. Missing references can be cleared explicitly.
+
+The browser keeps the shared graph in `branchfold.goals.v1`. Project keys combine workspace and task IDs to distinguish copies of the same backup. The original goal array remains readable. Custom layouts store the number of layers, the starting project layer and project positions alongside that array. The graph has its own undo history for the lifetime of the open view. Single-tree imports and exports stay separate from the shared graph.
 
 The VS Code [document adapter](../web/goalDocument.ts) stores definitions in a standalone Markdown comment and memberships in the existing task annotation. For example, a project can support a goal while keeping its tool label.
 
@@ -36,7 +38,7 @@ The VS Code [document adapter](../web/goalDocument.ts) stores definitions in a s
 <!--branchfold-goals:[{"id":"g1","title":"Receive an offer","level":1,"parents":[]}]-->
 ```
 
-Opening a document resolves memberships against its current roots. Only live root links are written to Markdown. Drafts and document JSON exports carry an optional `goals` array alongside version-1 nodes. Documents without goals keep the existing checklist format.
+Custom layouts add a one-based layer and zero-based row in `goalPosition` on positioned roots. The standalone comment then holds `goals`, `depth` and `home`. Opening a document resolves memberships against its current roots. Only live root links are written to Markdown. Drafts and document JSON exports carry optional `goals` and `layout` fields alongside version-1 nodes. Documents without a map keep the existing checklist format.
 
 ## Time queue
 

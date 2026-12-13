@@ -1,4 +1,4 @@
-import { GOALS_KEY, loadGoals, projectKey } from './goals';
+import { GOALS_KEY, loadGraph, projectKey } from './goals';
 import type { QueueChanges } from './queue';
 import { completedBranches } from './outlineOperations';
 import { selectedRoots } from './selection';
@@ -53,12 +53,16 @@ function saveEdits(index: Workspaces, sessions: Map<string, Session>, edits: Ses
     const original = localStorage.getItem(GOALS_KEY);
     if (original) {
       const keys = new Map(projects);
-      const goals = loadGoals(original);
-      if (goals.some(g => g.projects.some(key => keys.has(key)))) {
+      const { goals, layout } = loadGraph(original);
+      if (goals.some(g => g.projects.some(key => keys.has(key))) || layout?.positions.some(p => keys.has(p.key))) {
         const updated = goals.map(goal => ({ ...goal,
           projects: [...new Set(goal.projects.map(key => keys.get(key) ?? key))],
         }));
-        writes.push({ key: GOALS_KEY, original, value: JSON.stringify(updated) });
+        if (layout) {
+          layout.positions = layout.positions.filter(p => !projects.some(([from, to]) => to === p.key && from !== to))
+            .map(p => ({ ...p, key: keys.get(p.key) ?? p.key }));
+        }
+        writes.push({ key: GOALS_KEY, original, value: JSON.stringify(layout ? { goals: updated, layout } : updated) });
       }
     }
   }

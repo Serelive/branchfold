@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: review the goal map with real projects across workspaces. Next, check deep maps, the tool strip and queue on a touch device.
+Current focus: review goal placement, links and keyboard editing with real projects across workspaces. Next, check deep maps, the tool strip and queue on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -84,3 +84,9 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Share one map across browser workspaces and follow moved projects through undo and redo
   - [x] Keep document maps in VS Code Markdown, exports and recovery drafts
   - [x] Verify 138 tests, TypeScript, both builds, six Firefox suites and VS Code integration
+
+- [x] Refine [goal map interactions](docs/user-guide.md#long-term-goals)
+  - [x] Reorder goals and projects within and across layers with workspace-style handles and keyboard controls
+  - [x] Highlight valid connections and undo a move together with any invalidated links
+  - [x] Edit titles in place and persist custom layouts across reloads and Markdown saves
+  - [x] Verify 142 tests, both builds, six Firefox suites and VS Code integration

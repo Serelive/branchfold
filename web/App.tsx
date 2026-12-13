@@ -20,7 +20,7 @@ import ShortcutGuide from './ShortcutGuide';
 import SettingsPanel from './SettingsPanel';
 import GoalMap from './GoalMap';
 import { importPlan, parsePlan } from './goalDocument';
-import type { Goal } from './goals';
+import type { Graph } from './goals';
 import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
 import { localDay, placeInQueue, queueDate, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
 
@@ -40,8 +40,8 @@ type Drop = { id: string; position: DropPosition };
 type AppProps = {
   document?: {
     initialForest: Forest;
-    goals?: Goal[];
-    onGoals?: (goals: Goal[]) => void;
+    graph?: Graph;
+    onGoals?: (graph: Graph) => void;
     onChange: (forest: Forest) => void;
     onExport: (forest: Forest, format: 'json' | 'md') => void;
     onSave: () => void;
@@ -287,7 +287,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     applyQueueChanges(new Map([[source, toggleCompletion(source.forest, node.id)]]));
   }
   function applyQueueChanges(changes: QueueChanges) {
-    if (!changes.size) return;
+    if (!changes.size) return false;
     if (changes.size === 1 && changes.has(queue.active)) {
       change(changes.get(queue.active)!);
     } else if (space) {
@@ -299,8 +299,10 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         refreshQueue(n => n + 1);
       } catch {
         setTransfer({ error: 'Queue change failed. Check workspace storage and reload before retrying.' });
+        return false;
       }
     }
+    return true;
   }
   function showSession(next: Session) {
     refreshQueue(n => n + 1);
@@ -855,7 +857,12 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       onSave={tools => assignTools(toolEditor.id, tools)} />}
     {host?.toolbar}
     {goalsOpen ? <GoalMap sources={queue.sources} unavailable={queue.unavailable}
-      initial={host ? host.goals ?? [] : undefined} onChange={host?.onGoals}
+      initial={host ? host.graph ?? { goals: [] } : undefined} onChange={host?.onGoals}
+      onRenameProject={(project, title) => {
+        const source = queue.sources.find(s => s.id === project.workspace);
+        if (!source || !source.forest.some(n => n.id === project.id && n.title === project.title)) return false;
+        return applyQueueChanges(new Map([[source, updateNode(source.forest, project.id, node => ({ ...node, title }))]]));
+      }}
       onClose={() => { setGoalsOpen(false); setFocusRequest({ id: selectedId ?? '', edit: false }); }}
       onReveal={(id, workspace) => { setGoalsOpen(false); revealTask(id, workspace); }} /> : <>
     {space && <div className={`space-strip ${draggedId ? 'receiving' : ''}`} role="group" aria-label={t('Switch workspace')}>

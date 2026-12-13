@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../web/App';
-import { connectGoals, connectProject, GOALS_KEY, loadGoals, projectKey, projectRoots, readGoals, removeGoal, type Goal } from '../web/goals';
+import { canConnect, columnsFor, placeCard, connectGoals, connectProject, GOALS_KEY, loadGoals, projectKey, projectRoots, readGoals, removeGoal, type Goal } from '../web/goals';
 import { exportPlan, importPlan, parsePlan, planSignature, serializePlan } from '../web/goalDocument';
 import { saveForest, WORKSPACES_KEY } from '../web/storage';
 import type { TaskNode } from '../web/tree';
@@ -62,15 +62,17 @@ it('creates a shared map, edits connections, reloads and opens the correct works
   await user.click(button('Goals'));
   expect(screen.queryByText('Draft')).toBeNull();
   expect(screen.getByText('Courses')).toBeTruthy();
-  await user.click(button('+ Goal'));
+  await user.click(screen.getAllByText('+ Goal')[0]);
   await user.keyboard('Research skills{Enter}');
   await user.click(button('+ Level'));
   await user.keyboard('Summer research{Enter}');
+  await user.click(button('Connect Summer research'));
   await user.click(screen.getByText(/Exam/));
+  await user.click(button('Connect Summer research'));
   await user.click(screen.getByText('Send proposal'));
   expect(saved()[1].parents).toEqual([saved()[0].id]);
   expect(saved()[1].projects).toEqual([projectKey('a','other'), projectKey('a','main')]);
-  await user.click(button('Rename'));
+  await user.dblClick(screen.getByText('Summer research'));
   await user.clear(screen.getByLabelText('Goal title'));
   await user.keyboard('Internship{Enter}');
   await user.click(button('Delete goal'));
@@ -96,7 +98,7 @@ it('keeps newer edits from another tab and refuses to overwrite malformed goal d
   render(<App />);
   await user.click(button('Goals'));
   localStorage.setItem(GOALS_KEY, 'invalid');
-  await user.click(button('+ Goal'));
+  await user.click(screen.getAllByText('+ Goal')[0]);
   await user.keyboard('Goal{Enter}');
   expect(screen.getByRole('status').textContent).toContain('Could not save');
   await user.click(button('Task tree'));
@@ -139,4 +141,77 @@ it('allows keyboard linking across three levels and exits to the original outlin
   expect(saved()[1].parents).toEqual(['A']);
   await user.click(button('Task tree'));
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Draft');
+});
+
+it('places mixed cards while retaining valid links and saving root positions independently of tree order', () => {
+  const forest = [root, { ...root, id: 'c', title: 'Other', children: [] }];
+  const graph = { goals: [goal('A'), goal('B', 2, ['A'], ['a']), goal('C', 1, [], ['a'])] };
+  const projects = projectRoots([{ forest }]);
+  const { columns, home } = columnsFor(graph, projects);
+  const placed = placeCard(graph, columns, home, columns[2][0], 2, 0);
+  expect(placed.goals.find(g => g.id === 'B')?.projects).toEqual([]);
+  expect(placed.goals.find(g => g.id === 'C')?.projects).toEqual(['a']);
+  expect(graph.goals[1].projects).toEqual(['a']);
+  const source = exportPlan(forest, placed.goals, placed.layout);
+  const plan = importPlan(source);
+  expect(plan.forest.map(n => n.title)).toEqual(['Send proposal', 'Other']);
+  const rows = columnsFor(plan, projectRoots([plan])).columns;
+  expect(rows[1].map(c => c.title)).toEqual(['Send proposal','B']);
+  expect(canConnect(plan.goals, rows[1][0], rows[1][1])).toBe(false);
+  expect(canConnect(plan.goals, rows[1][0], rows[2][0])).toBe(false);
+  expect(canConnect(plan.goals, rows[1][0], rows[0][1])).toBe(true);
+  expect(planSignature(plan.forest, plan.goals, plan.layout)).toBe(planSignature(forest, placed.goals, placed.layout));
+});
+
+it('uses navigation keys, inline edits and undo for project and goal placement', async () => {
+  saveForest(localStorage, [root]);
+  localStorage.setItem(GOALS_KEY, JSON.stringify([goal('A'),goal('B'),goal('C',2,['A','B'],['a'])]));
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(button('Goals'));
+  await user.click(screen.getByText('B'));
+  await user.keyboard('{Control>}{ArrowUp}{/Control}');
+  expect(saved().map(g => g.id)).toEqual(['B','A','C']);
+  await user.keyboard('{Control>}{ArrowRight}{/Control}');
+  expect(saved().find(g => g.id === 'C')?.parents).toEqual(['A']);
+  await user.keyboard('{Control>}z{/Control}');
+  expect(saved().find(g => g.id === 'C')?.parents).toEqual(['A','B']);
+  await user.dblClick(screen.getByText('Send proposal'));
+  await user.keyboard('Present{Enter}');
+  expect(screen.getByText('Present')).toBeTruthy();
+  await user.click(button('Undo'));
+  expect(screen.getByText('Send proposal')).toBeTruthy();
+  await user.click(button('Redo'));
+  await user.click(button('Task tree'));
+  expect(screen.getByDisplayValue('Present')).toBeTruthy();
+});
+
+it('keeps keyboard focus after undo across layers and inserts children from navigation and editing', async () => {
+  const user = userEvent.setup();
+  localStorage.setItem(GOALS_KEY, JSON.stringify([goal('A'), goal('B', 2, ['A'])]));
+  render(<App />);
+  await user.click(button('Goals'));
+  await user.click(screen.getByText('A'));
+  await user.keyboard('{Control>}{ArrowRight}z{/Control}');
+  expect(document.activeElement?.textContent).toBe('A');
+  await user.keyboard('cFirst{Enter}');
+  expect(saved().filter(g => g.level === 2).map(g => g.title)).toEqual(['First','B']);
+  await user.click(screen.getByText('A'));
+  await user.keyboard('{F2}Renamed{Control>}{Alt>}{Enter}{/Alt}{/Control}Last{Enter}');
+  expect(saved().map(g => g.title)).toEqual(['Renamed','First','B','Last']);
+  expect(saved().at(-1)?.parents).toEqual(['A']);
+  await user.keyboard('{Enter}{Tab}');
+  expect((document.activeElement as HTMLInputElement).value).toBe('Last');
+  await user.keyboard('{Escape}{Control>}z{/Control}');
+  expect(saved().at(-1)?.parents).toEqual(['A']);
+});
+
+it('keeps the map usable when the only project moves into an empty level', () => {
+  const graph = { goals: [] };
+  const projects = projectRoots([{ forest: [root] }]);
+  const { columns, home } = columnsFor(graph, projects);
+  const moved = placeCard(graph, columns, home, columns[1][0], 1, 0);
+  const plan = importPlan(exportPlan([root], moved.goals, moved.layout));
+  expect(columnsFor(plan, projectRoots([plan])).columns.map(col => col.length)).toEqual([1,0]);
+  expect(parsePlan(serializePlan([root], moved.goals, moved.layout)).layout).toEqual(moved.layout);
 });
