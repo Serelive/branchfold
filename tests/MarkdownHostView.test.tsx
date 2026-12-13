@@ -93,3 +93,21 @@ it('keeps the document queue and undo history through an explicit Markdown save'
   expect(screen.queryByLabelText('Move Talk in queue')).toBeNull();
   expect(screen.getByText('Unsaved tree changes')).toBeTruthy();
 });
+
+it('keeps goals in the document draft and explicit save, isolated from the browser map', async () => {
+  const user = userEvent.setup();
+  render(<Workspace />);
+  snapshot('- [ ] Submit\n  - [ ] Draft\n', 1);
+  await user.click(screen.getByLabelText('Goals'));
+  expect(document.querySelectorAll('.goal-project')).toHaveLength(1);
+  await user.click(screen.getByText('+ Goal'));
+  await user.keyboard('Apply{Enter}');
+  await user.click(screen.getByText('Submit'));
+  const draft = postMessage.mock.calls.at(-1)![0];
+  expect(draft).toMatchObject({ type: 'draft', dirty: true });
+  expect(saves()).toHaveLength(0);
+  expect(localStorage.getItem('branchfold.goals.v1')).toBeNull();
+  await user.click(screen.getByText('Save document'));
+  expect(saves()[0].tree).toEqual(draft.tree);
+  expect(JSON.parse(draft.tree).goals[0].projects).toEqual([parseForest(draft.tree)[0].id]);
+});

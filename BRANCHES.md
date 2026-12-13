@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: review drag actions in the shared editor. Next, try the tool strip and queue with a long outline on a touch device.
+Current focus: review the goal map with real projects across workspaces. Next, check deep maps, the tool strip and queue on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -78,3 +78,9 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Drop onto tool tags, focus a subtree, or delete a cell or branch with undo
   - [x] Keep sibling and child shortcuts and add keyboard access to tools, focus and cell deletion
   - [x] Verify 131 automated tests, both builds, six Firefox suites and VS Code integration
+
+- [x] b6: separate [long-term goals](docs/user-guide.md#long-term-goals) from deliverable projects
+  - [x] Connect adjacent goal levels many-to-many and link terminal goals to root projects only
+  - [x] Share one map across browser workspaces and follow moved projects through undo and redo
+  - [x] Keep document maps in VS Code Markdown, exports and recovery drafts
+  - [x] Verify 138 tests, TypeScript, both builds, six Firefox suites and VS Code integration

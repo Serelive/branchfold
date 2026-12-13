@@ -1,3 +1,4 @@
+import { GOALS_KEY, loadGoals, projectKey } from './goals';
 import type { QueueChanges } from './queue';
 import { completedBranches } from './outlineOperations';
 import { selectedRoots } from './selection';
@@ -12,7 +13,8 @@ export type Snapshot = {
   selectedIds: Set<string>;
   selectionAnchor: string | null;
 };
-type Move = { from: string; to: string } | { workspaces: string[] };
+type ProjectMove = [string, string];
+type Move = { from: string; to: string; projects: ProjectMove[] } | { workspaces: string[] };
 export type HistoryEntry = Snapshot & { move?: Move };
 export type Session = {
   current: Snapshot;
@@ -36,7 +38,7 @@ type SessionEdit = { id: string; before: Session; after: Session };
 
 // Validate all affected trees before writing. For transfers put the receiving
 // side first so an interruption cannot remove the only copy of a subtree.
-function saveEdits(index: Workspaces, sessions: Map<string, Session>, edits: SessionEdit[]) {
+function saveEdits(index: Workspaces, sessions: Map<string, Session>, edits: SessionEdit[], projects?: ProjectMove[]) {
   const { spaces } = loadWorkspaces(localStorage);
   if (JSON.stringify(spaces) !== JSON.stringify(index.spaces)) throw new Error('Workspace list changed.');
   const writes = edits.map(({ id, before, after }) => {
@@ -47,6 +49,19 @@ function saveEdits(index: Workspaces, sessions: Map<string, Session>, edits: Ses
     const key = workspaceKey(STORAGE_KEY, id);
     return { key, original: localStorage.getItem(key), value: serializeForest(after.current.forest) };
   });
+  if (projects?.length) {
+    const original = localStorage.getItem(GOALS_KEY);
+    if (original) {
+      const keys = new Map(projects);
+      const goals = loadGoals(original);
+      if (goals.some(g => g.projects.some(key => keys.has(key)))) {
+        const updated = goals.map(goal => ({ ...goal,
+          projects: [...new Set(goal.projects.map(key => keys.get(key) ?? key))],
+        }));
+        writes.push({ key: GOALS_KEY, original, value: JSON.stringify(updated) });
+      }
+    }
+  }
   const written = [];
   try {
     for (const write of writes) {
@@ -108,14 +123,15 @@ export function moveAcross(index: Workspaces, sessions: Map<string, Session>, so
   const oldScope = viewRootId ? findNode(forest, viewRootId) : null;
   const position = visibleNodes(oldScope ? [oldScope] : forest, collapsed).findIndex(n => n.id === roots[0].id);
   const next = visible[position] ?? visible.at(-1);
-  const move = { from, to };
+  const projects: ProjectMove[] = roots.map((node, i) => [projectKey(node.id, from), projectKey(incoming[i].id, to)]);
+  const move = { from, to, projects };
   const left = record(source, select(remaining, next ? [next.id] : [], collapsed, scope?.id ?? null), move);
   const right = record(target, select([...existing, ...incoming], incoming.map(n => n.id),
     new Set([...target.current.collapsed, ...completedBranches(incoming)])), move);
   return saveEdits(index, sessions, [
     { id: to, before: target, after: right },
     { id: from, before: source, after: left },
-  ]);
+  ], projects);
 }
 
 export function stepHistory(session: Session, direction: 'undo' | 'redo'): Session {
@@ -135,9 +151,10 @@ export function restoreMove(index: Workspaces, sessions: Map<string, Session>, c
   const move = current[stack].at(-1)!.move!;
   const ids = 'workspaces' in move ? move.workspaces :
     direction === 'undo' ? [move.from, move.to] : [move.to, move.from];
+  const projects = 'projects' in move ? move.projects.map(([a, b]): ProjectMove => direction === 'undo' ? [b, a] : [a, b]) : undefined;
   return saveEdits(index, sessions, ids.map(id => {
     const before = id === index.active ? current : sessions.get(id);
     if (!before || before[stack].at(-1)?.move !== move) throw new Error('History changed.');
     return { id, before, after: stepHistory(before, direction) };
-  }));
+  }), projects);
 }

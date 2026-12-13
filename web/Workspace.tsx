@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import App from './App';
 import { PreferencesProvider, useUI } from './preferences';
 import { documentHost, type DocumentSnapshot, type HostMessage } from './documentHost';
-import { treeSignature, importMarkdown } from './markdown';
-import { parseForest, serializeForest, type Forest } from './tree';
+import { importPlan, parsePlan, serializePlan, planSignature } from './goalDocument';
+import type { Goal } from './goals';
+import type { Forest } from './tree';
 
 export default function Workspace() {
   return <PreferencesProvider>{documentHost ? <DocumentEditor /> : <App />}</PreferencesProvider>;
@@ -11,21 +12,26 @@ export default function Workspace() {
 
 function DocumentEditor() {
   const { t } = useUI();
-  const session = useRef<{ base: DocumentSnapshot | null; forest: Forest; baseline: string; dirty: boolean; pending: string | null; latest: DocumentSnapshot | null }>({ base: null, forest: [], baseline: '', dirty: false, pending: null, latest: null });
+  const session = useRef<{ base: DocumentSnapshot | null; forest: Forest; goals: Goal[]; baseline: string; dirty: boolean; pending: string | null; latest: DocumentSnapshot | null }>({ base: null, forest: [], goals: [], baseline: '', dirty: false, pending: null, latest: null });
   const restoring = useRef(false);
+  const [invalid, setInvalid] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [, redraw] = useState(0);
   const [notice, setNotice] = useState('');
   const [confirmReload, setConfirmReload] = useState(false);
   const render = () => redraw(n => n + 1);
   function adopt(document: DocumentSnapshot) {
-    const forest = importMarkdown(document.source);
-    session.current = { base: document, forest, baseline: treeSignature(forest), dirty: false, pending: null, latest: null };
+    let plan;
+    try { plan = importPlan(document.source); }
+    catch { setInvalid(true); return; }
+    setInvalid(false);
+    const { forest, goals } = plan;
+    session.current = { base: document, forest, goals, baseline: planSignature(forest, goals), dirty: false, pending: null, latest: null };
     setGeneration(n => n + 1); setConfirmReload(false);
   }
   function remember() {
     const s = session.current;
-    if (s.base) documentHost!.postMessage({ type: 'draft', document: s.base, tree: serializeForest(s.forest), dirty: s.dirty });
+    if (s.base) documentHost!.postMessage({ type: 'draft', document: s.base, tree: serializePlan(s.forest, s.goals), dirty: s.dirty });
   }
   useEffect(() => {
     const receive = (event: MessageEvent<HostMessage>) => {
@@ -36,8 +42,8 @@ function DocumentEditor() {
       if (message.type === 'restoreDraft') {
         restoring.current = true;
         adopt(message.document);
-        session.current.forest = parseForest(message.tree);
-        session.current.dirty = treeSignature(session.current.forest) !== session.current.baseline;
+        Object.assign(session.current, parsePlan(message.tree));
+        session.current.dirty = planSignature(session.current.forest, session.current.goals) !== session.current.baseline;
         setNotice('Unsaved tree restored.'); render(); return;
       }
       if (message.type === 'snapshot') {
@@ -58,8 +64,12 @@ function DocumentEditor() {
       if (message.type === 'saveResult' && message.requestId === s.pending) {
         s.pending = null;
         if (message.ok) {
-          const saved = treeSignature(importMarkdown(message.document.source));
-          if (saved === treeSignature(s.forest)) { s.base = message.document; s.baseline = saved; s.dirty = false; s.latest = null; }
+          let saved;
+          try {
+            const plan = importPlan(message.document.source);
+            saved = planSignature(plan.forest, plan.goals);
+          } catch { s.latest = message.document; setNotice('Invalid goal map.'); render(); return; }
+          if (saved === planSignature(s.forest, s.goals)) { s.base = message.document; s.baseline = saved; s.dirty = false; s.latest = null; }
           else adopt(message.document); // Respect editor save hooks that change the saved content.
           remember();
         } else { s.latest = message.document; }
@@ -70,9 +80,9 @@ function DocumentEditor() {
     documentHost!.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', receive);
   }, []);
-  function change(forest: Forest) {
+  function change(forest: Forest, goals = session.current.goals) {
     const s = session.current;
-    s.forest = forest; s.dirty = treeSignature(forest) !== s.baseline;
+    s.forest = forest; s.goals = goals; s.dirty = planSignature(forest, goals) !== s.baseline;
     remember(); render();
     if (!s.dirty && s.latest) { adopt(s.latest); setNotice('Source refreshed automatically.'); remember(); }
   }
@@ -81,23 +91,25 @@ function DocumentEditor() {
     if (!s.base || s.pending) return;
     if (s.latest && (s.latest.version !== s.base.version || s.latest.source !== s.base.source)) { setNotice('Resolve the source conflict before saving. Your local tree can be exported.'); return; }
     s.pending = crypto.randomUUID(); render();
-    documentHost!.postMessage({ type: 'save', requestId: s.pending, source: s.base.source, version: s.base.version, tree: serializeForest(s.forest) });
+    documentHost!.postMessage({ type: 'save', requestId: s.pending, source: s.base.source, version: s.base.version, tree: serializePlan(s.forest, s.goals) });
   }
   const s = session.current;
+  if (invalid) return <main><p role="alert">{t('Invalid goal map. Fix the goal annotations in the source to continue.')}</p>
+    <button onClick={() => documentHost!.postMessage({ type: 'source' })}>{t('Open source')}</button></main>;
   if (!s.base) return <main><p role="status">{t("Opening task document…")}</p></main>;
   const conflict = s.latest && (s.latest.source !== s.base.source || s.latest.version !== s.base.version);
   const toolbar = <section className="document-toolbar" aria-label={t("Document controls")}>
     <strong>{s.base.name}</strong><span>{s.dirty ? t("Unsaved tree changes") : t("Tree loaded")}{s.base.dirty ? t(" · source editor has unsaved changes") : ''}</span>
     <button disabled={!!s.pending || !!conflict} onClick={save}>{t("Save document")}</button>
     <button onClick={() => documentHost!.postMessage({ type: 'source' })}>{t("Open source")}</button>
-    <p>{t("Save writes the checklist tree only. Headings, notes, and other unstructured text are omitted.")}</p>
+    <p>{t("Save writes the checklist and goal map. Headings, notes, and other unstructured text are omitted.")}</p>
     {notice && <p role={conflict ? 'alert' : 'status'}>{t(notice)}</p>}
     {conflict && <button onClick={() => setConfirmReload(true)}>{t("Reload source")}</button>}
     {confirmReload && <div role="alert"><p>{t("Discard your unsaved tree and load the latest source? Export it first if needed.")}</p><button onClick={() => { if (s.latest) adopt(s.latest); remember(); setNotice('Latest source loaded.'); }}>{t("Discard edits and reload")}</button><button onClick={() => setConfirmReload(false)}>{t("Keep editing")}</button></div>}
   </section>;
   return <div inert={!!s.pending} aria-busy={!!s.pending}>
-    <App key={generation} document={{ initialForest: s.forest, onChange: change, onSave: save,
-      onExport: (forest, format) => documentHost!.postMessage({ type: 'export', tree: serializeForest(forest), format }),
+    <App key={generation} document={{ initialForest: s.forest, goals: s.goals, onGoals: goals => change(s.forest, goals), onChange: change, onSave: save,
+      onExport: (forest, format) => documentHost!.postMessage({ type: 'export', tree: serializePlan(forest, s.goals), format }),
       status: s.pending ? t("Saving…") : s.dirty ? t("Unsaved changes · Ctrl/Cmd+S to save") : t("Changes stay in this editor until Save"), toolbar }} />
   </div>;
 }

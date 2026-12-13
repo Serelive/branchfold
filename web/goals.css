@@ -1,0 +1,93 @@
+.outline-editor .goals-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  margin-left: 10px;
+  padding: 6px 10px;
+  font-weight: 500;
+}
+.goal-head button[aria-pressed=true] {
+  background: var(--selection);
+  color: var(--accent);
+  border-color: var(--path);
+}
+main.with-goals { max-width: 1370px; }
+.goal-head { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.goal-head h2 { margin-right: 8px; font-size: 18px; }
+.goal-map .add-level { margin-left: auto; color: var(--accent); }
+.goal-map p { color: var(--muted); font-size: 13px; margin: 6px 0 18px; }
+.goal-scroll { overflow: auto; border: 1px solid var(--border); border-radius: 14px; }
+.goal-canvas {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-evenly;
+  gap: clamp(58px, 7vw, 100px);
+  min-width: 100%;
+  width: max-content;
+  padding: 22px clamp(16px, 3vw, 36px);
+}
+.goal-connections { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.goal-connections path { fill: none; stroke: var(--guide); stroke-width: 1.6; }
+.goal-connections path.linked { stroke: var(--path); stroke-width: 2.3; }
+.goal-column { position: relative; display: grid; gap: 14px; width: clamp(194px, 20vw, 244px); }
+.goal-column h3 { color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.goal-column button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.goal-row > [data-vertex], .goal-project {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  min-height: 58px;
+  color: var(--text);
+  background: var(--surface);
+}
+.goal-row > [data-vertex], .goal-project button:first-child {
+  display: block;
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.goal-row > [data-vertex] { touch-action: none; cursor: grab; user-select: none; }
+.goal-row > [data-vertex]:active { cursor: grabbing; }
+.goal-row > [data-vertex]:hover, .goal-project:hover, .goal-row > [data-vertex].related,
+.goal-project:has(.related) { border-color: var(--leaf); }
+.goal-row > [aria-pressed=true], .goal-row > [aria-pressed=true]:hover {
+  color: var(--accent); border-color: var(--path); background: var(--selection);
+}
+.goal-row > [data-vertex]::after, .goal-column:not(:first-of-type) [data-vertex]::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 4px);
+  right: -5px;
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--leaf);
+}
+.goal-column [data-vertex]::before { left: -5px; }
+.goal-column small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.goal-column .new-goal { background: transparent; color: var(--accent); border: 1px dashed var(--guide); text-align: center; }
+.goal-column .new-goal:hover { background: var(--selection); }
+.goal-project button { border: none; background: transparent; }
+.goal-project button:first-child { flex: 1; min-width: 0; }
+.goal-project button:last-child { color: var(--accent); font-size: 17px; }
+.goal-project button:last-child:hover { background: var(--selection); }
+.goal-project small { color: var(--path); }
+.goal-column .missing-project { color: var(--danger); margin-top: 4px; }
+.goal-form { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 4px; }
+.goal-form input { width: 100%; border-radius: 8px; padding: 10px; background: var(--surface); color: var(--text); font: inherit; border: 1px solid var(--guide); }
+@media (max-width: 570px) {
+  .outline-editor .goals-trigger, .outline-editor .queue-trigger { margin-left: 3px; padding-inline: 6px; }
+  .goals-trigger span, .queue-trigger span { display: none; }
+}
+@media (max-width: 360px) {
+  .outline-editor .toolbar { gap: 0; }
+  .outline-editor .toolbar > .icon-button { width: 28px; }
+}
+.goal-map:focus { outline: none; }
+.goal-guide { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.goal-guide line { visibility: hidden; stroke: var(--path); stroke-width: 2; stroke-dasharray: 5 4; }

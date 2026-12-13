@@ -48,6 +48,25 @@ exports.run = async function () {
           await waitFor(() => !document.querySelector('.queue-link'));
           document.querySelector('.queue-trigger').click();
           await waitFor(() => !document.querySelector('.time-queue'));
+          document.querySelector('.goals-trigger').click();
+          await waitFor(() => document.querySelector('.new-goal'));
+          if (document.querySelectorAll('.goal-project').length !== 1 || document.querySelector('.goal-project small')) throw new Error('Map should contain only the document root');
+          document.querySelector('.new-goal').click();
+          await waitFor(() => document.querySelector('.goal-form input'));
+          const goalInput = document.querySelector('.goal-form input');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(goalInput, 'Research');
+          goalInput.dispatchEvent(new Event('input', { bubbles: true }));
+          await waitFor(() => document.querySelector('.goal-form button:enabled.primary'));
+          document.querySelector('.goal-form .primary').click();
+          await waitFor(() => document.querySelector('.goal-row'));
+          document.querySelector('.goal-project button').click();
+          await waitFor(() => document.querySelector('.goal-connections path[d]'));
+          document.querySelector('.goal-head [aria-label="Undo"]').click();
+          await waitFor(() => !document.querySelector('.goal-connections path'));
+          document.querySelector('.goal-head [aria-label="Undo"]').click();
+          await waitFor(() => !document.querySelector('.goal-row'));
+          document.querySelector('.goals-trigger').click();
+          await waitFor(() => document.querySelector('input.title'));
           const focusChild = document.querySelector('[role="treeitem"][aria-label="Child"]');
           if (focusChild.querySelectorAll('button').length !== 1) throw new Error('Only the task handle should remain');
           focusChild.focus();
@@ -135,6 +154,7 @@ exports.run = async function () {
       { theme: 'dark', heading: 'rgb(224, 234, 230)', title: 'rgb(224, 234, 230)', body: 'rgb(21, 28, 26)' },
       { theme: 'light', heading: 'rgb(32, 46, 43)', title: 'rgb(32, 46, 43)', body: 'rgb(255, 255, 255)' },
     ]);
+    passed.push('goal map links only the document root and supports undo');
     passed.push('document queue schedules and completes the selected task and supports undo');
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');

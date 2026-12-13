@@ -28,9 +28,14 @@ function taskMetadata(fields: Record<string, unknown>): Partial<TaskNode> {
 const parser = unified().use(remarkParse).use(remarkGfm);
 
 /** Import checklist structure only. Source documents are never changed by importing. */
-export function importMarkdown(source: string): Forest {
+export function importMarkdown(source: string, goalAnnotations?: string[]): Forest {
   const text = source.replace(/^\uFEFF/, '');
   const ast = parser.parse(text) as Root;
+  if (goalAnnotations) for (const block of ast.children) {
+    if (block.type === 'html' && block.value.startsWith('<!--branchfold-goals:')) {
+      goalAnnotations.push(block.value.slice('<!--branchfold-goals:'.length, -3));
+    }
+  }
   const forest: Forest = [];
   function visit(node: Root | RootContent, destination: Forest) {
     if (node.type === 'listItem') {

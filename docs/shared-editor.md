@@ -20,6 +20,24 @@ Drag a handle onto the sticky workspace strip to move selected subtrees. The **+
 
 Each workspace records the same move in its history. Undo and redo update both trees when the move is next in both histories. This protects newer edits in either workspace. Undo returns tasks to their original locations and retains any workspace created by the drop.
 
+## Long-term goals
+
+The [goal map](../web/GoalMap.tsx) is a separate view. The [graph rules](../web/goals.ts) store a title, level, parent IDs and project references for each goal. Edges between goals always span one level. A goal with children delegates project links to the ends of those paths. Incomplete paths can be saved during planning. Deleting the last goal in a level closes the gap and leaves former children available for reconnection.
+
+The project column reads the actual roots of each source forest, independent of selection, focus and folds. Subtasks never appear as project endpoints. Project titles and completion come from the source. Moving a project to another browser workspace remaps its links in the same write group as the task transfer, including undo and redo. Deleted or indented roots disappear from the graph. Missing references can be cleared explicitly.
+
+The browser keeps the shared graph in `branchfold.goals.v1`. Project keys combine workspace and task IDs to distinguish copies of the same backup. The graph has its own undo history for the lifetime of the open view. Single-tree imports and exports stay separate from the shared graph.
+
+The VS Code [document adapter](../web/goalDocument.ts) stores definitions in a standalone Markdown comment and memberships in the existing task annotation. For example, a project can support a goal while keeping its tool label.
+
+```markdown
+- [ ] Submit the application <!--branchfold:{"goalIds":["g1"],"tool":"VSCode"}-->
+
+<!--branchfold-goals:[{"id":"g1","title":"Receive an offer","level":1,"parents":[]}]-->
+```
+
+Opening a document resolves memberships against its current roots. Only live root links are written to Markdown. Drafts and document JSON exports carry an optional `goals` array alongside version-1 nodes. Documents without goals keep the existing checklist format.
+
 ## Time queue
 
 The [queue panel](../web/TimeQueue.tsx) groups scheduled tasks under fixed, foldable dates. It shows six consecutive weeks starting at the chosen local date and includes scheduled days outside that window. The browser reads the active tree and saved workspaces. VS Code uses the current working tree. A scheduled branch can show its descendants for context. Only explicitly scheduled nodes have their own draggable entries.

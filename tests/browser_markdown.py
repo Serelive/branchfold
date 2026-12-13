@@ -284,3 +284,26 @@ click('[aria-label="Show Shopping in task tree"]')
 wait('document.activeElement.getAttribute("aria-label")==="Shopping"')
 assert queued(first)==['Review','Shopping']
 print('PASS: drag outline to queue, reorder across workspaces, change day, reload and reveal source')
+
+# Shared goals connect to project roots, including those in inactive workspaces.
+click('.goals-trigger')
+assert js('return document.querySelectorAll(".goal-project").length') == 4
+click('.new-goal')
+keys(*'Research', '\ue007')
+click('.new-goal')
+keys(*'Teaching', '\ue007')
+click('.add-level')
+keys(*'Prepare a talk', '\ue007')
+parent = '.goal-column:nth-of-type(1) .goal-row button'
+child = '.goal-column:nth-of-type(2) .goal-row button'
+drag_queue(parent, child)
+drag_queue(child, '.goal-project button')
+wait('document.querySelectorAll(".goal-connections path[d]").length === 3')
+(ARTIFACTS/'goals.png').write_bytes(base64.b64decode(req('/screenshot')))
+req('/refresh', {})
+wait('document.querySelector(".goals-trigger")')
+click('.goals-trigger')
+wait('document.querySelectorAll(".goal-connections path[d]").length === 3')
+click('[aria-label="Show Workshop in task tree"]')
+wait('document.activeElement.getAttribute("aria-label")==="Workshop"')
+print('PASS: drag goal links across levels, reload and reveal a project in its source workspace')

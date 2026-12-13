@@ -6,18 +6,21 @@ import { toolColor, taskTools, toolFields, toolKey } from './toolAnnotation';
 import DragActions from './DragActions';
 import ToolEditor from './ToolEditor';
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
-import { addNode, updateNode, toggleCompletion, serializeForest, parseForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
+import { addNode, updateNode, toggleCompletion, serializeForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
 import { nameKey, loadForest, saveForest, loadWorkspaces, workspaceKey, STORAGE_KEY, WORKSPACES_KEY, type Workspaces } from './storage';
 import { editQueue, moveAcross, restoreMove, stepHistory, type HistoryEntry, type Session, type Snapshot } from './workspaceMoves';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import NodeControl from './NodeControl';
 import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
-import { appendForest, decodeMarkdown, exportMarkdown, importMarkdown } from './markdown';
+import { appendForest, decodeMarkdown, exportMarkdown } from './markdown';
 import type { ReactNode, RefObject } from 'react';
 import { PreferencesProvider, useUI } from './preferences';
 import EditorIcon from './EditorIcon';
 import ShortcutGuide from './ShortcutGuide';
 import SettingsPanel from './SettingsPanel';
+import GoalMap from './GoalMap';
+import { importPlan, parsePlan } from './goalDocument';
+import type { Goal } from './goals';
 import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
 import { localDay, placeInQueue, queueDate, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
 
@@ -35,7 +38,16 @@ const titleCharacters = new Intl.Segmenter(undefined, { granularity: 'grapheme' 
 type Drop = { id: string; position: DropPosition };
 
 type AppProps = {
-  document?: { initialForest: Forest; onChange: (forest: Forest) => void; onExport: (forest: Forest, format: 'json' | 'md') => void; onSave: () => void; status: string; toolbar: ReactNode };
+  document?: {
+    initialForest: Forest;
+    goals?: Goal[];
+    onGoals?: (goals: Goal[]) => void;
+    onChange: (forest: Forest) => void;
+    onExport: (forest: Forest, format: 'json' | 'md') => void;
+    onSave: () => void;
+    status: string;
+    toolbar: ReactNode;
+  };
 };
 type QueueProps = {
   queueOpen: boolean;
@@ -135,7 +147,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const [queueDrop, setQueueDrop] = useState<QueueTarget | null>(null);
   const [foldedDays, setFoldedDays] = useState(new Set<string>());
   const [revision, refreshQueue] = useState(0);
-  const queue = useQueue(queueOpen, forest, space?.index, revision);
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const queue = useQueue(queueOpen || goalsOpen, forest, space?.index, revision);
   const [dropSpace, setDropSpace] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<{ destination?: string; error?: string } | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -145,6 +158,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     spaceId && selectedId && lastMove && 'to' in lastMove && lastMove.to === spaceId ? { id: selectedId, edit: false } : null);
   const [movedId, setMovedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [hasImportedGoals, setHasImportedGoals] = useState(false);
   const [pendingImport, setPendingImport] = useState<Forest | null>(null);
   const [importError, setImportError] = useState('');
   const [importMode, setImportMode] = useState<'replace' | 'append'>('replace');
@@ -447,14 +461,18 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     try {
       if (file.size > 2 * 1024 * 1024) throw new Error('Backup exceeds the 2 MB import limit.');
       const source = format === 'md' ? decodeMarkdown(await file.arrayBuffer()) : null;
-      const nodes = source === null ? parseForest(await file.text()) : importMarkdown(source);
-      if (version === importVersion.current) { setPendingImport(nodes); }
+      const plan = source === null ? parsePlan(await file.text()) : importPlan(source);
+      if (version === importVersion.current) {
+        setHasImportedGoals(plan.goals.length > 0);
+        setPendingImport(plan.forest);
+      }
     } catch (error) {
       if (version === importVersion.current) setImportError(error instanceof Error ? error.message : 'Could not read backup.');
     }
   }
   // Firefox can dispatch clipboard events on the body or the last selection container.
   useEffect(() => {
+    if (goalsOpen) return;
     const copy = (event: ClipboardEvent) => clipboard(event, 'copy');
     const cut = (event: ClipboardEvent) => clipboard(event, 'cut');
     const paste = (event: ClipboardEvent) => clipboard(event, 'paste');
@@ -520,6 +538,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   }
   function keyboard(event: KeyboardEvent) {
     if (host && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!composing.current) host.onSave(); return; }
+    if (goalsOpen) return;
     if (pointer.current?.active) {
       if (event.key === 'Escape') { event.preventDefault(); endDrag(); }
       return;
@@ -785,16 +804,26 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const movePrompt = selectedIds.size > 1
     ? t('Move {count} selected tasks to {name}', { count: selectedIds.size, name: dropName })
     : t('Move to {name}', { name: dropName });
-  return <main className={`outline-editor${queueOpen ? ' with-queue' : ''}`} onKeyDown={keyboard}>
+  return <main className={`outline-editor${goalsOpen ? ' with-goals' : queueOpen ? ' with-queue' : ''}`} onKeyDown={keyboard}>
     <header>
       <h1 className="brand"><EditorIcon name="branch" />{t("Branchfold")}</h1>
       {!initial.error && <div className="toolbar">
+        {!goalsOpen && <>
         <button className="icon-button" title={t("Undo")} disabled={!past.length && !pendingCut} onClick={() => restore('undo')}>
           <EditorIcon name="undo" /><span className="sr-only">{t("Undo")}</span>
         </button>
         <button className="icon-button" title={t("Redo")} disabled={!future.length} onClick={() => restore('redo')}>
           <EditorIcon name="redo" /><span className="sr-only">{t("Redo")}</span>
         </button>
+        </>}
+        <button className="goals-trigger" aria-label={goalsOpen ? t('Task tree') : t('Goals')} title={goalsOpen ? t('Task tree') : t('Long-term goals')}
+          onClick={() => {
+            setGoalsOpen(!goalsOpen); setToolEditor(null); setEditingId(null);
+            if (goalsOpen) setFocusRequest({ id: selectedId ?? '', edit: false });
+          }}>
+          {goalsOpen ? '← ' + t('Task tree') : <><EditorIcon name="goals" /><span>{t('Goals')}</span></>}
+        </button>
+        {!goalsOpen && <>
         <button className="queue-trigger" aria-label={t('Queue')} title={t('Time queue')} aria-pressed={queueOpen}
           onClick={() => setQueueOpen(!queueOpen)}><EditorIcon name="queue" /><span>{t('Queue')}</span></button>
         <SettingsPanel tools={<ToolCatalogSettings names={toolOptions} manual={catalog.manual} onChange={setCatalog} />}>
@@ -816,6 +845,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
             </div>)}
           </fieldset>
         </SettingsPanel>
+        </>}
       </div>}
     </header>
     {toolEditor && <ToolEditor key={toolEditor.id} anchor={toolEditor.anchor} createOnly={toolEditor.create}
@@ -824,6 +854,10 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       onClose={(restoreFocus = true) => { setToolEditor(null); if (restoreFocus) focus(toolEditor.id); }}
       onSave={tools => assignTools(toolEditor.id, tools)} />}
     {host?.toolbar}
+    {goalsOpen ? <GoalMap sources={queue.sources} unavailable={queue.unavailable}
+      initial={host ? host.goals ?? [] : undefined} onChange={host?.onGoals}
+      onClose={() => { setGoalsOpen(false); setFocusRequest({ id: selectedId ?? '', edit: false }); }}
+      onReveal={(id, workspace) => { setGoalsOpen(false); revealTask(id, workspace); }} /> : <>
     {space && <div className={`space-strip ${draggedId ? 'receiving' : ''}`} role="group" aria-label={t('Switch workspace')}>
       <div className="space-tabs">
         {space.index.spaces.map(item => item.id === spaceId
@@ -860,6 +894,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
           <h3>{importMode === 'append' ? t("Append these tasks?") : forest.length ? t("Replace the current tree?") : t("Import this tree?")}</h3>
           <p>{t('{tasks} tasks in {roots} roots.', { tasks: flatten(pendingImport).length, roots: pendingImport.length })} {importMode === 'append' ? t("The imported roots will follow the existing roots.") : forest.length ? t("Current work will be replaced. Export it first if needed.") : t("The imported tasks will fill your empty outline.")}{' '}{t("Undo is available until you close this page.")}</p>
           {importFormat === 'md' && <p>{t("Only checklist tasks are imported. Headings, notes, and other unstructured content are omitted; the original file stays unchanged.")}</p>}
+          {hasImportedGoals && <p>{t('This imports tasks only. Open the original Markdown document in VS Code to use its goal map.')}</p>}
           <ul>{pendingImport.slice(0, 5).map(node => <li key={node.id}>{node.title || t("Untitled task")}</li>)}</ul>
           <button onClick={() => { const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport; change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport))); setPendingImport(null); setViewRootId(null); setCollapsed(completedBranches(next)); setMovedId(null); setPendingDelete(null); setEditingId(null); setSelectedId(defaultSelection(next)); setSelectedIds(new Set(defaultSelection(next) ? [defaultSelection(next)!] : [])); setSelectionAnchor(defaultSelection(next)); setNotice('Backup imported. Undo is available.'); }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
           <button onClick={() => { importVersion.current++; setPendingImport(null); }}>{t("Cancel import")}</button>
@@ -880,7 +915,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
               <path d="M40 12h42m-15 30h35M67 67h20" strokeWidth="5" />
             </svg>
             <h2>{t("Start your task tree")}</h2>
-            <p>{t("Add a task, then break it into smaller steps.")}</p>
+            <p>{t("Start with a project you can finish, then break it into smaller steps.")}</p>
           </>}
           <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
           {!forest.length && <button onClick={() => markdownInput.current?.click()}>{t("Import from Markdown")}</button>}
@@ -907,6 +942,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         </div>
         <ShortcutGuide />
       </footer>
+    </>}
     </>}
   </main>;
 }

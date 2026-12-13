@@ -2,8 +2,7 @@ import * as vscode from 'vscode';
 import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { saveTree } from './controller';
-import { parseForest, serializeForest } from '../web/tree';
-import { exportMarkdown } from '../web/markdown';
+import { exportPlan, parsePlan, serializePlan } from '../web/goalDocument';
 
 export function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand('branchfold.open', async () => {
@@ -46,7 +45,7 @@ export async function openDocument(context, uri) {
       try {
         if (message.type === 'draft') {
           if (typeof message.tree !== 'string' || typeof message.document?.source !== 'string' || !Number.isInteger(message.document?.version)) return;
-          parseForest(message.tree);
+          parsePlan(message.tree);
           draft = message.dirty ? { tree: message.tree, document: message.document } : null;
           panel.title = `${draft ? '● ' : ''}Branchfold · ${uri.path.split('/').pop()}`;
           await context.workspaceState?.update(draftKey, draft ?? undefined);
@@ -54,8 +53,8 @@ export async function openDocument(context, uri) {
         }
         if (message.type === 'export') {
           if (!['json', 'md'].includes(message.format)) throw new Error('Unknown export format.');
-          const forest = parseForest(message.tree);
-          const content = message.format === 'md' ? exportMarkdown(forest) : serializeForest(forest);
+          const { forest, goals } = parsePlan(message.tree);
+          const content = message.format === 'md' ? exportPlan(forest, goals) : serializePlan(forest, goals);
           const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.joinPath(uri, '..', `branchfold-backup.${message.format}`), filters: { 'Task backup': [message.format] } });
           if (!target) return;
           if (target.toString() === uri.toString()) throw new Error('Use Save document to update the open file. Choose another path for an export.');
@@ -81,7 +80,7 @@ export async function openDocument(context, uri) {
     subscriptions.forEach(subscription => subscription.dispose());
     if (draft) {
       let content; let language = 'markdown';
-      try { content = exportMarkdown(parseForest(draft.tree)); }
+      try { const { forest, goals } = parsePlan(draft.tree); content = exportPlan(forest, goals); }
       catch { content = draft.tree; language = 'json'; }
       const recovery = await vscode.workspace.openTextDocument({ language, content });
       await vscode.window.showTextDocument(recovery);

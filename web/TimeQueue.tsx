@@ -33,7 +33,7 @@ export function useQueue(open: boolean, forest: Forest, index: Workspaces | unde
   return useMemo(() => {
     const active: QueueSource = { ...index?.spaces.find(s => s.id === index.active), forest };
     const sources = index?.spaces.map(s => s.id === index.active ? active : { ...s, forest: saved.get(s.id) ?? [] });
-    return { active, unavailable, groups: groupByDay(open ? sources ?? [active] : []) };
+    return { active, unavailable, sources: sources ?? [active], groups: groupByDay(open ? sources ?? [active] : []) };
   }, [open, index, forest, saved, unavailable]);
 }
 

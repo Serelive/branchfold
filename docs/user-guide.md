@@ -16,6 +16,20 @@ Import and export apply to the active workspace. Back up each tree separately. *
 
 In VS Code, open a separate Markdown file for each area and switch between editor tabs.
 
+## Long-term goals
+
+Use a root task for a deliverable project with a finish you control, such as **Submit the UCL application**. Put an outcome such as **Receive a PhD offer** in **Goals**. The browser shows one map across workspaces and labels each project with its workspace. VS Code shows the current document.
+
+1. Choose **Goals** and use **+ Goal** in Level 1 for your highest priorities. Enter a title and press Enter.
+2. Select a goal and choose **+ Level** to add a more specific goal. A new goal connects to the selected goal one level above when that parent has no project links. Use **+ Goal** to add more goals in an existing level.
+3. Drag between neighboring levels to connect goals. For example, **Pursue summer research** can support both **Improve research skills** and **Receive a PhD offer**. Repeat a connection to remove it. With a keyboard, select a goal, choose **Connect**, then activate the other goal.
+4. Drag a terminal goal onto a project, or select the goal and click the project title. Several projects can serve one goal, and each project can serve several goals. To break a linked goal down further, disconnect its projects first.
+5. Use **↗** to open the original project and work on its tasks. The map shows project completion and leaves the outcome for you to assess. **← Task tree** returns to your previous selection.
+
+Select a goal to rename or delete it. Deleting a goal removes its connections and keeps the projects and other goals. Undo and redo apply to map edits while the map is open. A missing project link can be cleared, or you can restore the original root in the tree to reconnect it.
+
+The browser saves the shared map locally. Single-workspace exports contain only that tree. Clearing site data erases the map. In VS Code, **Save document** writes the map with the checklist. To reopen a document map, open its Markdown file through the extension. The **Import** controls copy tasks into the current tree and leave the current map in place.
+
 ## Time queue
 
 Choose **Queue** to see days beside the task tree, or below it on narrow screens. The browser combines all workspaces and labels each entry with its source. VS Code shows the current document. Use **Today**, the date picker or the week arrows to find a day.
@@ -45,7 +59,7 @@ npm run build:extension
 code --extensionDevelopmentPath="$PWD/extension" "$PWD"
 ```
 
-Run **Branchfold: Open Markdown Task Document** in the Command Palette and choose a file. The extension uses the same task UI and editing gestures as the web app. Edits stay in its working tree until **Save document** or Ctrl/Cmd+S. Saving replaces the file with its structured checklist tree; headings, notes, and other unstructured content are omitted. **Open source** shows the attached document, where editor undo can restore the previous content after a save.
+Run **Branchfold: Open Markdown Task Document** in the Command Palette and choose a file. The extension uses the same task UI and editing gestures as the web app. Edits stay in its working tree until **Save document** or Ctrl/Cmd+S. Saving replaces the file with its structured checklist and goal map. Headings, notes, and other unstructured content are omitted. **Open source** shows the attached document, where editor undo can restore the previous content after a save.
 
 External changes refresh a clean view automatically. If you have unsaved tree edits, the extension keeps them and shows a conflict. Review the source, export your local tree, or choose **Reload source** and confirm discarding local edits. Resolve existing unsaved source-editor changes before saving from Branchfold. Closing a view with unsaved edits opens an untitled recovery document containing those tasks. A recovery draft is also kept in VS Code workspace state until saved or explicitly discarded.
 
