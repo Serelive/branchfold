@@ -98,7 +98,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   const [map, setMap] = useState(() => start(initial));
   const [past, setPast] = useState<Step[]>([]);
   const [future, setFuture] = useState<Step[]>([]);
-  const [centered, setCentered] = useState(false);
+  const [alignTop, setAlignTop] = useState(false);
   const [selected, select] = useState<string>();
   const [editing, edit] = useState<Edit>();
   const [message, setMessage] = useState('');
@@ -177,7 +177,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     if ('slot' in dest) { move(card, dest.level, dest.slot); return; }
     const other = cards.get(dest.target);
     if (!other || !canConnect(goals, card, other)) {
-      setMessage('Link adjacent goals, or a terminal goal to a project farther right.'); return;
+      setMessage('Link goals in different layers, or a terminal goal to a project farther right.'); return;
     }
     change({ graph: toggleLink(graph, card, other) });
     focus(card.key);
@@ -394,7 +394,9 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   const layers = columns.map(renderLayer);
   const newLevel = columns[home-1].every(c => c.project) && home === columns.length ? home : columns.length + 1;
   if (editing?.insert) layers.splice(editing.level - 1, 0, <div key="new" className="goal-column">
-    <h3>{t('Level {n}', { n: editing.level })}</h3>{form}</div>);
+    <h3>{t('Level {n}', { n: editing.level })}</h3>
+    <div className="goal-cards">{form}</div>
+  </div>);
   const mode = editing ? 'Editing' : 'Navigation';
   return <section className="goal-map" ref={panel} tabIndex={-1} aria-label={t('Long-term goals')} onKeyDown={keyboard}>
     <div className="goal-head">
@@ -406,7 +408,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
         if (next === graph) setMessage('No better order found.');
         else change({ graph: next });
       }}>{t('Auto-layout')}</button>
-      <button aria-pressed={centered} onClick={() => setCentered(!centered)}>{t('Centered')}</button>
+      <button aria-pressed={alignTop} onClick={() => setAlignTop(!alignTop)}>{t('Align to top')}</button>
       <button className="add-level" disabled={!!editing || columns.length >= 1000}
         onClick={() => create(newLevel, 0, current?.level === newLevel - 1 ? current : undefined, true)}>{t('+ Level')}</button>
     </div>
@@ -421,8 +423,8 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
       </span>
     </div>}
     <div className="goal-scroll">
-      <div className={`goal-canvas${centered ? ' centered' : ''}${edges.some(e => e.skip) ? ' long-links' : ''}`}>
-        <Connections edges={edges} selected={highlight} ancestors={ancestors} descendants={descendants} centered={centered} editing={editing} />
+      <div className={`goal-canvas${alignTop ? '' : ' centered'}${edges.some(e => e.skip) ? ' long-links' : ''}`}>
+        <Connections edges={edges} selected={highlight} ancestors={ancestors} descendants={descendants} centered={!alignTop} editing={editing} />
         {layers}
       </div>
     </div>

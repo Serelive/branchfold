@@ -17,11 +17,12 @@ const button = (name: string) => screen.getByRole('button', { name });
 const saved = () => loadGoals(localStorage.getItem(GOALS_KEY));
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-it('supports multiple parents, shared projects and uneven depth, rejects cycles, shortcuts and subtasks', () => {
+it('supports multiple parents, shared projects and skipped layers, rejects cycles, peers and subtasks', () => {
   let goals = [goal('A'), goal('B'), goal('C', 2, ['A']), goal('D', 2, ['B']), goal('E', 3, ['C'])];
   goals = connectGoals(goals, goals[2], goals[1]);
   expect(goals[2].parents).toEqual(['A', 'B']);
-  expect(connectGoals(goals, goals[1], goals[4])).toBe(goals);
+  goals = connectGoals(goals, goals[1], goals[4]);
+  expect(goals[4].parents).toEqual(['C', 'B']);
   expect(connectGoals(goals, goals[2], goals[3])).toBe(goals);
   const roots = new Set(projectRoots([{ forest: [root] }]).map(p => p.key));
   expect(connectProject(goals, goals[2], 'a', roots)).toBe(goals);
@@ -32,9 +33,30 @@ it('supports multiple parents, shared projects and uneven depth, rejects cycles,
   expect(readGoals(goals).slice(3).map(g => g.projects)).toEqual([['a'], ['a']]);
   goals = removeGoal(goals, goals[2]);
   goals = removeGoal(goals, goals[2]);
-  expect(readGoals(goals)[2]).toEqual(goal('E', 2, [], ['a']));
+  expect(readGoals(goals)[2]).toEqual(goal('E', 2, ['B'], ['a']));
   expect(() => readGoals([goal('A', 1, ['B']), goal('B', 2, ['A'])])).toThrow();
   expect(() => readGoals([goal('A', 1, [], ['a']), goal('B', 2, ['A'])])).toThrow();
+});
+
+it('keeps cross-layer links through moves, layout, Markdown and JSON until direction becomes invalid', () => {
+  const goals = [goal('A'), goal('B', 2, ['A']), goal('C', 3, ['A', 'B'])];
+  const sparse = [goal('A'), goal('C', 3, ['A'])];
+  expect(importPlan(exportPlan([], sparse)).goals).toEqual(sparse);
+  const { columns, home } = columnsFor({ goals }, []);
+  expect(canConnect(goals, columns[2][0], columns[0][0])).toBe(true);
+  const edges = mapEdges(new Map(columns.flat().map(c => [c.key, c])));
+  expect(edges.filter(e => e.skip)).toEqual([{ from: 'gA', to: 'gC', skip: true }]);
+  const sorted = autoLayout({ goals }, columns, home, edges);
+  expect(sorted.goals[2].parents).toEqual(['A','B']);
+  const moved = placeCard({ goals }, columns, home, columns[2][0], 4, 0);
+  expect(moved.goals[2].parents).toEqual(['A','B']);
+  expect(importPlan(exportPlan([], moved.goals, moved.layout)).goals).toEqual(moved.goals);
+  expect(parsePlan(serializePlan([], moved.goals, moved.layout)).goals).toEqual(moved.goals);
+  const next = columnsFor(moved, []);
+  const reversed = placeCard(moved, next.columns, next.home, next.columns[3][0], 2, 1);
+  expect(reversed.goals[2].parents).toEqual(['A']);
+  expect(() => readGoals([goal('A'),goal('B',1,['A'])])).toThrow();
+  expect(() => readGoals([goal('A',2),goal('B',1,['A'])])).toThrow();
 });
 
 it('round-trips a document map across new editor IDs, source reordering, tool labels, JSON drafts and goal-only plans', () => {
@@ -142,6 +164,12 @@ it('allows keyboard linking across three levels and exits to the original outlin
   expect(saved()[1].parents).toEqual([]);
   await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
   expect(saved()[1].parents).toEqual(['A']);
+  await user.click(screen.getByText('C'));
+  await user.keyboard(' {ArrowLeft}{ArrowLeft}{Enter}');
+  expect(saved()[2].parents).toEqual(['B','A']);
+  await user.click(button('Connect A'));
+  await user.click(screen.getByText('C'));
+  expect(saved()[2].parents).toEqual(['B']);
   await user.click(button('Task tree'));
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Draft');
 });

@@ -369,12 +369,14 @@ assert js('return getComputedStyle(document.querySelector(".goal-box")).borderLe
 button('Auto-layout')
 assert (layer_titles(1).index('Research') < layer_titles(1).index('Teaching')) == (layer_titles(2).index('Paper') < layer_titles(2).index('Lecture'))
 assert layer_titles(1)[-1]=='Income'
-button('Centered')
+assert js('return document.querySelector(".goal-head [aria-pressed]").getAttribute("aria-pressed")')=='false'
 wait('document.querySelector(".goal-canvas.centered")')
 centers=js('''return [...document.querySelectorAll('.goal-cards')].map(el=>{const r=el.getBoundingClientRect();return r.top+r.height/2})''')
 assert max(centers)-min(centers)<2,centers
 (ARTIFACTS/'goal-centered.png').write_bytes(base64.b64decode(req('/screenshot')))
-button('Centered')
+button('Align to top')
+tops=js('return [...document.querySelectorAll(".goal-cards")].map(el=>el.getBoundingClientRect().top)')
+assert max(tops)-min(tops)<2,tops
 pointer_actions([point_to('[aria-label="Move or connect Research"]'), {'type':'pointerDown','button':0},
                  {'type':'pointerMove','origin':'pointer','duration':120,'x':24,'y':8}])
 wait('document.querySelector("[data-goal-delete]")')
@@ -387,3 +389,23 @@ click('[data-layer="2"] .goal-box')
 keys('\ue007',('\ue008','\ue007'),*'Sibling','\ue007')
 assert layer_titles(2)[1]=='Sibling',layer_titles(2)
 print('PASS: local routing, crossing reduction, centered view, goal deletion, undo and Shift+Enter')
+
+# The pending layer must stay compact next to a tall project stack in both alignments.
+keys('\ue00c')
+click('.add-level')
+for _ in range(2):
+ heights=js('return [...document.querySelectorAll(".goal-form input, .goal-form button")].map(el=>el.offsetHeight)')
+ assert len(heights)==3 and all(20<h<60 for h in heights),heights
+ button('Align to top')
+click('.goal-form input')
+keys(*'Conference','\ue007')
+drag_queue('[aria-label="Connect Research"]','[aria-label="Move or connect Conference"]')
+wait('document.querySelector(".related [aria-label=\'Connect Conference\']")')
+assert js('return [...document.querySelectorAll("path.linked")].some(el=>el.getAttribute("d").includes("H"))')
+req('/refresh',{})
+wait('document.querySelector(".goals-trigger")')
+click('.goals-trigger')
+wait('document.querySelector(".goal-canvas.centered")')
+click('[aria-label="Move or connect Conference"] + .goal-box')
+assert el('.related [aria-label="Connect Research"]')
+print('PASS: compact new layer form, cross-layer goal drag, reload and default centering')

@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: try auto-layout and centered view on dense goal maps across workspaces. Next, check drag deletion, the tool strip and queue on a touch device.
+Current focus: review cross-layer goal links and alignment on dense maps across workspaces. Next, check drag deletion, the tool strip and queue on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -80,7 +80,7 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Verify 131 automated tests, both builds, six Firefox suites and VS Code integration
 
 - [x] b6: separate [long-term goals](docs/user-guide.md#long-term-goals) from deliverable projects
-  - [x] Connect adjacent goal levels many-to-many and link terminal goals to root projects only
+  - [x] Connect goals across levels many-to-many and link terminal goals to root projects only
   - [x] Share one map across browser workspaces and follow moved projects through undo and redo
   - [x] Keep document maps in VS Code Markdown, exports and recovery drafts
   - [x] Verify 138 tests, TypeScript, both builds, six Firefox suites and VS Code integration
@@ -98,3 +98,8 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Verify 147 tests, TypeScript, both builds, six Firefox suites and VS Code integration
   - [x] Trace ancestors and descendants in workspace green, including shared paths. Verify colors in Firefox and branch isolation in [selection tests](tests/goals.test.tsx).
   - [x] Merge the goal map into `main` and verify 148 tests, TypeScript, the extension build and the GitHub Pages build
+
+- [x] Refine goal layers and alignment
+  - [x] Keep the new-layer form compact beside tall columns, center stacks by default and offer **Align to top**
+  - [x] Link goals across skipped layers and keep valid links through moves, auto-layout and document reloads
+  - [x] Verify 149 tests, TypeScript, both builds, the Firefox Markdown suite and VS Code integration

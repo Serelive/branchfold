@@ -35,12 +35,12 @@ export function readGoals(value: unknown, depth?: number): Goal[] {
         goal.level < 1 || !ids(goal.parents) || !ids(goal.projects)) throw invalid;
     index.set(goal.id, goal);
   }
-  const levels = new Set(value.map(g => g.level));
   for (const goal of index.values()) {
-    if (goal.level > (depth ?? levels.size)) throw invalid;
+    // A compact map reserves its final layer for projects, even with gaps.
+    if (goal.level > (depth ?? 999)) throw invalid;
     for (const id of goal.parents) {
       const parent = index.get(id);
-      if (!parent || parent.level + 1 !== goal.level || parent.projects.length) throw invalid;
+      if (!parent || parent.level >= goal.level || parent.projects.length) throw invalid;
     }
   }
   return value;
@@ -61,7 +61,7 @@ const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(key 
 
 export function connectGoals(goals: Goal[], a: Goal, b: Goal) {
   const [parent, child] = a.level < b.level ? [a, b] : [b, a];
-  if (child.level !== parent.level + 1 || parent.projects.length || !goals.includes(parent)) return goals;
+  if (child.level === parent.level || parent.projects.length || !goals.includes(parent)) return goals;
   return goals.map(g => g === child ? { ...g, parents: toggle(g.parents, parent.id) } : g);
 }
 
@@ -124,7 +124,7 @@ export function canConnect(goals: Goal[], a: Card, b: Card) {
   const [parent, child] = a.level < b.level ? [a, b] : [b, a];
   const goal = parent.goal;
   if (!goal || parent.level === child.level) return false;
-  return child.goal ? child.level === parent.level + 1 && !goal.projects.length
+  return child.goal ? !goal.projects.length
     : !goals.some(g => g.parents.includes(goal.id));
 }
 
@@ -161,7 +161,7 @@ export function arrange(graph: Graph, columns: Card[][], home: number): Graph {
     if (!card.goal) return [];
     const level = levels.get(card.key)!;
     return [{ ...card.goal, level,
-      parents: card.goal.parents.filter(id => levels.get('g'+id) === level - 1),
+      parents: card.goal.parents.filter(id => (levels.get('g'+id) ?? level) < level),
       projects: card.goal.projects.filter(key => (levels.get('p'+key) ?? home) > level),
     }];
   });

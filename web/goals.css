@@ -39,7 +39,7 @@ main.with-goals { max-width: 1370px; }
 .goal-column .goal-cards:empty { display: none; }
 .goal-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .centered .goal-cards { margin-block: auto; }
-.long-links .goal-column > div:last-child { padding-top: 16px; }
+.long-links .goal-cards + div { padding-top: 16px; }
 
 .goal-column .remove-layer { border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 24px; height: 24px; padding: 0; text-align: center; }
 .goal-column .remove-layer:hover { background: var(--selection); color: var(--danger); }
@@ -61,8 +61,8 @@ main.with-goals { max-width: 1370px; }
 .goal-column :is(.available,.origin,.selected,.related) .drag-handle .task-anchor.parent:not(.checked):not(.folded) { border-color: var(--path); }
 .goal-column .open-project { width: 24px; padding: 4px; border: 0; color: var(--accent); background: transparent; font-size: 17px; }
 .goal-column .open-project:hover { background: var(--selection); }
-.goal-column .goal-form { flex: 1; min-width: 0; margin: 0 29px; }
-.goal-column [data-vertex] .goal-form { margin: 0; }
+.goal-column .goal-form { min-width: 0; margin: 0 29px; }
+.goal-column [data-vertex] .goal-form { flex: 1; margin: 0; }
 .goal-item > form + [data-vertex] { margin-top: 12px; }
 .goal-column .goal-project small { color: var(--path); }
 .goal-column small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }

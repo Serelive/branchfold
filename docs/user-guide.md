@@ -27,9 +27,9 @@ Choose **Goals** and use **+ Goal** in Level 1 for your highest priorities. Sele
 - **Edit** by double-clicking the title. Enter saves and Esc cancels. Renaming a project updates its source task. Use **↗** to open it in the tree and work on its subtasks. **← Task tree** returns to your previous selection.
 - **Delete a goal** by dragging its left circle onto **Drop to delete goal**. This removes the goal and its links while keeping the other goals and projects. Use **×** beside an empty layer heading to remove that layer. The map keeps at least one layer.
 
-Select a goal or project to trace its paths in both directions. Green circles, borders and lines show every ancestor and descendant. The selected card also has a shaded background. **Centered** aligns the middle of each stack of cards along a common horizontal axis while the map is open. **Auto-layout** reorders cards within each layer to reduce crossings. It keeps every link and layer intact. Undo restores the previous order in one step.
+Select a goal or project to trace its paths in both directions. Green circles, borders and lines show every ancestor and descendant. The selected card also has a shaded background. Stacks start centered on a common horizontal axis. Turn on **Align to top** to line up the first card in each layer. **Auto-layout** reorders cards within each layer to reduce crossings. It keeps every link and layer intact. Undo restores the previous order in one step.
 
-Goals connect across adjacent layers. For example, **Pursue summer research** can serve both **Improve research skills** and **Receive a PhD offer**. Only goals without lower goals can connect to projects, which must be farther right. A project can serve several goals and has only a left circle. To break a linked goal down further, disconnect its projects first.
+Goals can connect across any two different layers. Drag in either direction, even between Level 1 and Level 3. The goal farther left becomes the parent. **Pursue summer research** can serve both **Improve research skills** and **Receive a PhD offer**. Only goals without lower goals can connect to projects, which must be farther right. A project can serve several goals and has only a left circle. To break a linked goal down further, disconnect its projects first.
 
 | In the goal map | Keyboard |
 | --- | --- |

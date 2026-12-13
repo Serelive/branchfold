@@ -6,7 +6,10 @@ export function mapEdges(cards: Map<string, Card>): Edge[] {
   const edges: Edge[] = [];
   for (const { goal, key } of cards.values()) {
     if (!goal) continue;
-    for (const id of goal.parents) edges.push({ from: 'g'+id, to: key, skip: false });
+    for (const id of goal.parents) {
+      const parent = cards.get('g'+id)!;
+      edges.push({ from: parent.key, to: key, skip: goal.level > parent.level + 1 });
+    }
     for (const id of goal.projects) {
       const project = cards.get('p'+id);
       if (project) edges.push({ from: key, to: project.key, skip: project.level > goal.level + 1 });
