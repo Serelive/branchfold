@@ -102,6 +102,8 @@ nav button[aria-current] { font-weight: 600; color: var(--text); }
 .title[readonly] { cursor: text; }
 .title:not([readonly]) { background: var(--surface); outline-offset: -2px; text-overflow: clip; }
 .done .title { text-decoration: line-through; color: var(--muted); }
+.visibility-tag { color: var(--muted); font-size: 11px; margin-inline: 4px; }
+.hidden-projects { color: var(--muted); font-size: 13px; text-align: center; }
 .drag-handle { position: relative; z-index: 1; flex: 0 0 24px; width: 24px; height: 24px; margin-left: 6px; border: 0; padding: 0; background: transparent; display: grid; place-items: center; cursor: grab; touch-action: none; border-radius: 50%; transition: background-color 140ms ease; }
 .drag-handle:hover { background: var(--handle-hover); }
 .task-anchor { position: relative; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 1px solid var(--leaf); color: var(--surface); pointer-events: none; transition: border-color 140ms ease, border-width 140ms ease, background-color 140ms ease; }
@@ -221,6 +223,8 @@ summary:hover { color: var(--accent); }
 }
 .files label { margin: 2px 0; }
 .files select { padding: 4px 6px; }
+.finished-work label { min-height: 34px; }
+.finished-work select { width: 52%; }
 .files div { display: grid; grid-template-columns: 1fr repeat(2, 72px); align-items: center; gap: 6px; margin-top: 6px; }
 .files button { padding: 4px; color: var(--accent); }
 .tools-section { border-top: 1px solid var(--border); }

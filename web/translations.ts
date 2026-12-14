@@ -1,5 +1,10 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'Finished work': '已完成的工作', 'Finished projects': '已完成的项目', 'Finished subtasks': '已完成的子任务',
+  'Show all': '全部显示', 'Hide all': '全部隐藏', 'Hide archived only': '仅隐藏已归档项目', 'Hide marked only': '仅隐藏手动标记项',
+  'Archive': '归档', 'Unarchive': '取消归档', 'Hide': '隐藏', 'Unhide': '取消隐藏',
+  'Archived': '已归档', 'Hidden': '已隐藏', 'Archive, hide or restore finished work': '归档、隐藏或恢复已完成的工作',
+  'All projects are hidden. Change Finished projects in Settings to show them.': '所有项目均已隐藏。请在设置中调整“已完成的项目”以显示它们。',
   'Save': '保存', 'Completed': '已完成', 'Goals': '目标', 'Long-term goals': '长期目标', 'Deliverable projects': '可交付项目',
   'This imports tasks only. Open the original Markdown document in VS Code to use its goal map.': '此操作仅导入任务。要使用目标图，请在 VS Code 中打开原 Markdown 文档。',
   'Level {n}': '第 {n} 层', '+ Level': '+ 层级', '+ Goal': '+ 目标', 'Goal title': '目标名称',

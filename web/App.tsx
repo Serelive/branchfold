@@ -5,13 +5,13 @@ import { CATALOG_KEY, loadCatalog, mergeCatalog, discoverTools, rankedTools } fr
 import { toolColor, taskTools, toolFields, toolKey } from './toolAnnotation';
 import DragActions from './DragActions';
 import ToolEditor from './ToolEditor';
-import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
-import { addNode, updateNode, toggleCompletion, serializeForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
+import { addNode, updateNode, toggleCompletion, toggleVisibility, serializeForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
 import { nameKey, loadForest, saveForest, loadWorkspaces, workspaceKey, STORAGE_KEY, WORKSPACES_KEY, type Workspaces } from './storage';
 import { editQueue, moveAcross, restoreMove, stepHistory, type HistoryEntry, type Session, type Snapshot } from './workspaceMoves';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import NodeControl from './NodeControl';
-import { deleteCell, expandToFirstUnchecked, completedBranches } from './outlineOperations';
+import { deleteCell, expandToFirstUnchecked, completedBranches, entryFolds, filterOutline, type Visibility } from './outlineOperations';
 import { appendForest, decodeMarkdown, exportMarkdown } from './markdown';
 import type { ReactNode, RefObject } from 'react';
 import { PreferencesProvider, useUI } from './preferences';
@@ -32,7 +32,7 @@ function download(content: string, format: 'json' | 'md', name: string) {
   setTimeout(() => revoke(url), 1000);
 }
 const flatten = (nodes: Forest) => visibleNodes(nodes, new Set());
-const defaultSelection = (nodes: Forest) => flatten(nodes).find(node => !node.done && !node.children.length)?.id ?? nodes[0]?.id ?? null;
+const defaultSelection = (nodes: Forest) => nodes.find(node => !node.done && !node.children.length)?.id ?? nodes[0]?.id ?? null;
 const arrowMoves: Record<string, OutlineMove> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'outdent', ArrowRight: 'indent' };
 const titleCharacters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 type Drop = { id: string; position: DropPosition };
@@ -102,7 +102,7 @@ function BrowserEditor(queue: QueueProps) {
 }
 
 function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: AppProps & QueueProps & { space?: BrowserSpace }) {
-  const { t } = useUI();
+  const { t, filters, setFilter } = useUI();
   const spaceId = space?.index.active;
   const catalogKey = workspaceKey(CATALOG_KEY, spaceId);
   const [initial] = useState(() => {
@@ -133,7 +133,11 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const [past, setPast] = useState<HistoryEntry[]>(initial.resume?.past ?? []);
   const [future, setFuture] = useState<HistoryEntry[]>(initial.resume?.future ?? []);
   const [saveError, setSaveError] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(() => previous ? previous.selectedId : defaultSelection(initial.nodes));
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const outline = useMemo(() => filterOutline(forest, filters,
+    revealed ? new Set(nodePath(forest, revealed).map(node => node.id)) : undefined), [forest, filters, revealed]);
+  const [collapsed, setCollapsed] = useState(() => entryFolds(outline, previous?.collapsed));
+  const [selectedId, setSelectedId] = useState<string | null>(() => previous ? previous.selectedId : defaultSelection(visibleNodes(outline, collapsed)));
   const [pendingCut, setPendingCut] = useState<{ token: string; text: string; ids: Set<string> } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => previous?.selectedIds ?? new Set(selectedId ? [selectedId] : []));
   const [selectionAnchor, setSelectionAnchor] = useState<string | null>(() => previous ? previous.selectionAnchor : selectedId);
@@ -152,7 +156,6 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const [dropSpace, setDropSpace] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<{ destination?: string; error?: string } | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => previous?.collapsed ?? completedBranches(initial.nodes));
   const lastMove = initial.resume?.past.at(-1)?.move;
   const [focusRequest, setFocusRequest] = useState<{ id: string; edit: boolean } | null>(() =>
     spaceId && selectedId && lastMove && 'to' in lastMove && lastMove.to === spaceId ? { id: selectedId, edit: false } : null);
@@ -174,13 +177,30 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const backwardBackspace = useRef(false);
   const pointer = useRef<{ id: string; x: number; y: number; startX: number; startY: number; active: boolean; entry?: QueueEntry } | null>(null);
   const dropRef = useRef<Drop | null>(null);
-  const displayForest = completionPreview ? toggleCompletion(forest, completionPreview) : forest;
+  // During a long press keep the row under the pointer until release.
+  const displayForest = completionPreview ? toggleCompletion(outline, completionPreview) : outline;
   const scope = viewRootId ? findNode(displayForest, viewRootId) : undefined;
   const shown = scope ? [scope] : displayForest;
   const selectedPath = new Set(selectedId ? nodePath(shown, selectedId).map(node => node.id) : []);
   const visible = visibleNodes(shown, collapsed);
   const dragged = draggedId ? findNode(forest, draggedId) : undefined;
   const deletion = pendingDelete ? findNode(forest, pendingDelete) : undefined;
+
+  // A filter, undo or workspace switch can put the active row out of sight.
+  useEffect(() => {
+    if (viewRootId && !scope) setViewRootId(null);
+    const ids = new Set(visible.map(node => node.id));
+    if (selectedId && !ids.has(selectedId)) {
+      const parent = nodePath(forest, selectedId).reverse().find(node => ids.has(node.id));
+      const next = parent?.id ?? defaultSelection(visible);
+      setSelectedId(next); setSelectedIds(new Set(next ? [next] : []));
+      setSelectionAnchor(next); setEditingId(null);
+      if (document.activeElement === document.body) setFocusRequest({ id: next ?? '', edit: false });
+    } else if (selectedIds.size > 1 && [...selectedIds].some(id => !ids.has(id))) {
+      setSelectedIds(new Set([...selectedIds].filter(id => ids.has(id))));
+      if (selectionAnchor && !ids.has(selectionAnchor)) setSelectionAnchor(selectedId);
+    }
+  }, [outline, collapsed, viewRootId, selectedId, selectedIds]);
 
   useEffect(() => {
     if (!transfer?.destination) return;
@@ -259,6 +279,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     }
     const path = nodePath(forest, id);
     if (!path.length) return;
+    setRevealed(findNode(filterOutline(forest, filters), id) ? null : id);
     if (viewRootId && !path.some(node => node.id === viewRootId)) setViewRootId(null);
     expandPath(forest, id);
     focus(id);
@@ -350,6 +371,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   }
   function change(next: Forest, editId: string | null = null) {
     if (next === forest) return;
+    if (revealed && !editId) setRevealed(null);
     setPendingCut(null);
     if (!editId || editGroup.current !== editId) setPast([...past, snapshot()].slice(-100));
     editGroup.current = editId;
@@ -412,7 +434,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     }
   }
   function move(id: string, direction: OutlineMove, edit = false) {
-    const next = outlineMove(forest, id, direction);
+    const next = outlineMove(forest, id, direction, outline);
     // Indenting while editing should expose the new parent without expanding unrelated branches.
     if (edit && next !== forest) {
       expandPath(next, id);
@@ -424,7 +446,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   }
   function zoom(id: string | null) {
     setViewRootId(id); setEditingId(null);
-    const target = id ?? forest[0]?.id;
+    const target = id ?? outline[0]?.id;
     if (target) focus(target);
   }
   function toggleFold(id: string, close: boolean) {
@@ -613,7 +635,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       if (arrowMoves[event.key]) { event.preventDefault(); move(id, arrowMoves[event.key]); }
       return;
     }
-    const node = findNode(forest, id)!;
+    const node = findNode(outline, id)!;
     const index = visible.findIndex(n => n.id === id);
     switch (event.key) {
       case 'ArrowUp': case 'ArrowDown': {
@@ -638,6 +660,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         break;
       }
       case 'f': case 'F': event.preventDefault(); zoom(id); break;
+      case 'h': case 'H': event.preventDefault(); if (!event.repeat) change(toggleVisibility(forest, id)); break;
       case 't': case 'T': event.preventDefault(); setToolEditor({ id, anchor: target, create: false }); break;
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
       case 'c': case 'C': event.preventDefault(); create(id, undefined, true); break;
@@ -661,6 +684,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
 
   function dropAction(id: string, action: string, anchor: HTMLElement) {
     if (action === 'focus') zoom(id);
+    else if (action === 'archive' || action === 'hide') change(toggleVisibility(forest, id));
     else if (action === 'cell' || action === 'subtree') remove(id, false, action === 'cell');
     else if (action === 'create') setToolEditor({ id, anchor, create: true });
     else if (action.startsWith('tool:')) {
@@ -753,6 +777,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const pathIndex = nodes.findIndex(node => selectedPath.has(node.id));
     return <ul className="nodes" role={level === 1 ? 'tree' : 'group'} aria-label={level === 1 ? t("Outline") : undefined} aria-multiselectable={level === 1 ? true : undefined}>{nodes.map((node, index) => {
       const label = node.title || t("untitled task");
+      const project = level === 1 && (!scope || forest.some(root => root.id === node.id));
+      const marked = node.done && node.metadata?.[project ? 'archived' : 'hidden'] === true;
       const closed = collapsed.has(node.id);
       const preview = drop?.id === node.id ? `drop-${drop.position}` : '';
       const pathClass = selectedPath.has(node.id) ? `on-path ${node.id !== selectedId ? 'path-ancestor' : ''}` : '';
@@ -791,6 +817,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
               onBlur={() => { editGroup.current = null; setEditingId(current => current === node.id ? null : current); }}
               onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
               onChange={event => change(updateNode(forest, node.id, n => ({ ...n, title: event.target.value })), node.id)} />
+            {marked && <span className="visibility-tag">{t(project ? 'Archived' : 'Hidden')}</span>}
             {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
           </div>
         </div>
@@ -837,6 +864,16 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
             <button aria-pressed={uncheckedBars} onClick={() => setUncheckedBars(current => !current)}>{t("Unchecked branch bars")}</button>
             <button aria-pressed={expandedBars} onClick={() => setExpandedBars(current => !current)}>{t("Expanded branch bars")}</button>
             <button aria-pressed={leafDrawings} onClick={() => setLeafDrawings(current => !current)}>{t("Leaf drawings")}</button>
+          </fieldset>
+          <fieldset className="files finished-work"><legend>{t('Finished work')}</legend>
+            {(['projects','tasks'] as const).map(key => <label key={key}>
+              {t(key === 'projects' ? 'Finished projects' : 'Finished subtasks')}
+              <select value={filters[key]} onChange={e => { setRevealed(null); setFilter(key, e.target.value as Visibility); }}>
+                <option value="show">{t('Show all')}</option>
+                <option value="manual">{t(key === 'projects' ? 'Hide archived only' : 'Hide marked only')}</option>
+                <option value="hide">{t('Hide all')}</option>
+              </select>
+            </label>)}
           </fieldset>
           <fieldset className="files"><legend>{t("Import and export")}</legend>
             <label>{t("Import mode")}<select aria-label={t("Import mode")} value={importMode} onChange={event => setImportMode(event.target.value as 'replace' | 'append')}><option value="replace">{t("Replace tree")}</option><option value="append">{t("Append roots")}</option></select></label>
@@ -903,7 +940,16 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
           {importFormat === 'md' && <p>{t("Only checklist tasks are imported. Headings, notes, and other unstructured content are omitted; the original file stays unchanged.")}</p>}
           {hasImportedGoals && <p>{t('This imports tasks only. Open the original Markdown document in VS Code to use its goal map.')}</p>}
           <ul>{pendingImport.slice(0, 5).map(node => <li key={node.id}>{node.title || t("Untitled task")}</li>)}</ul>
-          <button onClick={() => { const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport; change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport))); setPendingImport(null); setViewRootId(null); setCollapsed(completedBranches(next)); setMovedId(null); setPendingDelete(null); setEditingId(null); setSelectedId(defaultSelection(next)); setSelectedIds(new Set(defaultSelection(next) ? [defaultSelection(next)!] : [])); setSelectionAnchor(defaultSelection(next)); setNotice('Backup imported. Undo is available.'); }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
+          <button onClick={() => {
+            const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport;
+            const folded = completedBranches(next);
+            const first = defaultSelection(visibleNodes(filterOutline(next, filters), folded));
+            change(next); setCatalog(current => mergeCatalog(current, discoverTools(pendingImport)));
+            setPendingImport(null); setViewRootId(null); setCollapsed(folded);
+            setMovedId(null); setPendingDelete(null); setEditingId(null);
+            setSelectedId(first); setSelectedIds(new Set(first ? [first] : [])); setSelectionAnchor(first);
+            setNotice('Backup imported. Undo is available.');
+          }}>{importMode === 'append' ? t("Append tasks") : forest.length ? t("Replace tree") : t("Import tree")}</button>
           <button onClick={() => { importVersion.current++; setPendingImport(null); }}>{t("Cancel import")}</button>
         </section>}
         {deletion && <section className="warning" aria-label={t("Delete confirmation")}><p>{t('Delete “{title}” and its {count} descendants? Undo can recover them during this session.', { title: deletion.title || t('Untitled task'), count: flatten(deletion.children).length })}</p>
@@ -912,7 +958,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
           {nodePath(forest, scope.id).map(node => <span key={node.id}> / <button aria-current={node.id === viewRootId ? 'page' : undefined} onClick={() => zoom(node.id)}>{node.title || t("Untitled task")}</button></span>)}
         </nav>}
         {movedId && findNode(forest, movedId) && <button className="goto" onClick={() => { setViewRootId(null); expandPath(forest, movedId); focus(movedId); setMovedId(null); }}>{t("Go to moved node")}</button>}
-        {forest.length > 0 && <div className="tree-scroll">{renderNodes(shown)}</div>}
+        {!!forest.length && !shown.length && <p className="hidden-projects">{t('All projects are hidden. Change Finished projects in Settings to show them.')}</p>}
+        {shown.length > 0 && <div className="tree-scroll">{renderNodes(shown)}</div>}
         <div className={forest.length ? 'add-task' : 'empty'}>
           {!forest.length && <>
             <svg className="empty-tree" viewBox="0 0 116 86" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -927,7 +974,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
           <button className="primary" onClick={() => create(scope?.id ?? null)}>{scope ? t("+ Add task in this subtree") : t("+ Add root task")}</button>
           {!forest.length && <button onClick={() => markdownInput.current?.click()}>{t("Import from Markdown")}</button>}
         </div>
-        {dragged && <DragActions node={dragged} options={toolOptions} target={action}
+        {dragged && <DragActions node={dragged} project={forest.includes(dragged)} options={toolOptions} target={action}
           above={(pointer.current?.startY ?? 0) > innerHeight - 185}
           status={action === 'cell' && dragged.children.length ? t('Keep children in place') :
             action === 'subtree' ? t('Remove {count} tasks', { count: flatten([dragged]).length }) :

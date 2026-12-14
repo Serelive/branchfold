@@ -162,8 +162,10 @@ wait('document.querySelector(".move-feedback")')
 assert [n['title'] for n in stored()] == ['Other']
 (ARTIFACTS/'workspace-moved.png').write_bytes(base64.b64decode(req('/screenshot')))
 button('Open')
-wait('document.querySelectorAll(".title").length === 3')
+wait('document.querySelectorAll(".title").length === 2')
 wait('document.activeElement.getAttribute("aria-label") === "Parent edited"')
+assert js('return document.activeElement.getAttribute("aria-expanded")')=='false'
+keys('\ue014')
 assert js('return [...document.querySelectorAll(".title")].map(n=>n.value)') == ['Lecture', 'Parent edited', 'Child']
 button('Undo')
 assert js('return document.querySelectorAll(".title").length === 1')
@@ -409,3 +411,37 @@ wait('document.querySelector(".goal-canvas.centered")')
 click('[aria-label="Move or connect Conference"] + .goal-box')
 assert el('.related [aria-label="Connect Research"]')
 print('PASS: compact new layer form, cross-layer goal drag, reload and default centering')
+
+# Real pointer drags, including the inverse actions when all finished work is shown.
+js('localStorage.clear()')
+load([{**task('Done', {**task('Step'), 'done':True}), 'done':True}, task('Next', task('Later'))])
+def drop_finished(title, action):
+ pointer_actions([point_to('[aria-label="Node control '+title+'"]'), {'type':'pointerDown','button':0},
+                  {'type':'pointerMove','origin':'pointer','duration':100,'x':28,'y':7}])
+ target='[data-task-drop="'+action+'"]'
+ assert el(target)
+ assert not js('return document.querySelector(arguments[0])','[data-task-drop="'+('hide' if action=='archive' else 'archive')+'"]')
+ if action=='archive': (ARTIFACTS/'archive-drag.png').write_bytes(base64.b64decode(req('/screenshot')))
+ pointer_actions([point_to(target),{'type':'pointerUp','button':0}])
+assert not js('return document.querySelector("[data-row-id=Later]")')
+drop_finished('Step','hide')
+assert stored()[0]['children'][0]['metadata']['hidden']
+assert not js('return document.querySelector("[data-row-id=Step]")')
+drop_finished('Done','archive')
+assert stored()[0]['metadata']['archived']
+req('/refresh',{})
+wait('document.querySelector("[data-row-id=Later]")')
+assert not js('return document.querySelector("[data-row-id=Done]")')
+click('.settings-trigger')
+for i in [0,1]:
+ js('const select=document.querySelectorAll(".finished-work select")[arguments[0]]; select.value="show"; select.dispatchEvent(new Event("change",{bubbles:true}))',i)
+(ARTIFACTS/'archive-settings.png').write_bytes(base64.b64decode(req('/screenshot')))
+click('.settings-heading button')
+assert js('return document.querySelectorAll(".visibility-tag").length')==2
+click('.goals-trigger')
+assert js('return document.querySelectorAll(".goal-project").length')==1
+click('.goals-trigger')
+drop_finished('Step','hide')
+drop_finished('Done','archive')
+assert 'metadata' not in stored()[0] and 'metadata' not in stored()[0]['children'][0]
+print('PASS: archive, hide, restore, goal exclusion and first visible project on reload')

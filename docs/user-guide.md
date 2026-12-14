@@ -4,7 +4,7 @@
 
 Workspace tabs stay in creation order. The larger, bold name marks the active workspace. Click it to manage workspaces. Your original tree opens in **Main**. Use **Rename workspace** to give it a name such as Research. Choose **+ New workspace**, enter a name such as Courses or Chores, and press Enter to start an empty tree. Pick a name in the same menu to switch back. The browser reopens the last workspace you used.
 
-Each workspace has its own tasks and tool list. Switching preserves your selection, focused subtree, folds, display options, and undo history until you reload the page. Theme and language apply across workspaces. Switching cancels a pending cut, so pasting in another workspace copies the tasks and keeps the originals.
+Each workspace has its own tasks and tool list. Each time you enter a workspace, the first visible project opens and the others fold. Switching keeps your subtree focus, nested folds, display choices and undo history until reload. If the selected task is folded away, selection moves to its nearest visible ancestor. Theme, language and finished-work filters apply across workspaces. Switching cancels a pending cut, so pasting in another workspace copies the tasks and keeps the originals.
 
 **Drag a task by its left handle onto a workspace name above the tree.** Drop it to move the whole subtree to the end of that workspace as a root. To move several tasks together, select them first and drag any selected handle. Hold near either edge of the name list to scroll through more workspaces. Escape cancels the drag.
 
@@ -98,16 +98,32 @@ A strip appears while you drag. Drop the task on one of these targets to act on 
 | Tool tag | **+** assigns the tool and **−** removes it. Hold near either end of the tag list to scroll. |
 | New tool | Type a name and press Enter to create and assign it. |
 | Focus subtree | Show this branch. Use the breadcrumbs or Escape to go back. |
+| Archive / Unarchive | Remove a checked project from Goals or restore it with its links. |
+| Hide / Unhide | Mark a checked subtask for hiding or clear the mark. |
 | Delete cell | Remove this task and promote its children in place. |
 | Delete subtree | Remove this task and its descendants. The target appears only for branches. |
 
 Both delete targets act on release. **Undo** restores the removed tasks. If a move takes a task outside the current view, **Go to moved node** reveals it.
 
+### Archive projects and hide subtasks
+
+Drag a checked root task onto **Archive** or a checked subtask onto **Hide**. Hiding a row hides its whole branch in the outline. The tasks keep their order, details and queue dates. Archived projects stay out of **Goals** even when visible in the outline.
+
+In **Settings → Finished work**, choose separate filters for **Finished projects** and **Finished subtasks**.
+
+| Filter | What you see in the outline |
+| --- | --- |
+| Show all | All finished items, with labels on archived projects and hidden subtasks |
+| Hide archived only / Hide marked only (default) | Finished items you haven't manually archived or hidden |
+| Hide all | Only unfinished items in that category |
+
+To restore an item, choose **Show all**, then drag its handle to **Unarchive** or **Unhide**. Pressing **H** in navigation mode toggles the same mark. Reopening an item clears its mark. **Undo** reverses the change. Filters leave saved tasks and exports intact.
+
 ### Appearance and language
 
 Open **Settings** in the upper right for **Dark mode**, **Chinese / 中文**, tree display options and file actions. Expand **Tool list** to add, rename or reorder tools. Escape or a click outside closes the panel. Dark mode and Chinese mode start off and remember your choices in local storage. Task titles remain unchanged when switching languages. Directory guides, Ancestor titles, Leaf drawings, and Expanded branch bars start enabled; Unchecked branch bars starts disabled.
 
-Opening a tree or confirming an import folds checked branches whose descendants are all checked. Branches containing unfinished work stay visible. This only changes the view.
+Opening a VS Code document follows the same first-project rule as entering a workspace. Confirming an import folds fully checked branches.
 
 ### Keyboard shortcuts
 
@@ -123,6 +139,7 @@ Opening a tree or confirming an import folds checked branches whose descendants 
 | Navigation | Space | Toggle completion |
 | Navigation | T | Open the tool picker for multiple assignments |
 | Navigation | F | Focus the selected subtree |
+| Navigation | H | Archive or restore a finished project, hide or unhide a finished subtask |
 | Navigation | Shift+Delete | Delete only the selected cell and promote its children |
 | Navigation | Backspace | Delete selected task and subtree immediately; Undo restores them |
 | Navigation | Delete | Delete, with confirmation for descendants |

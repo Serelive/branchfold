@@ -1,16 +1,20 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { chinese } from './translations';
+import type { Filters, Visibility } from './outlineOperations';
 
-type Preferences = { dark: boolean; chinese: boolean };
-type UI = Preferences & { setDark: (value: boolean) => void; setChinese: (value: boolean) => void; t: (text: string, values?: Record<string, string | number>) => string };
+type Preferences = { dark: boolean; chinese: boolean; filters: Filters };
+type UI = Preferences & { setDark: (value: boolean) => void; setChinese: (value: boolean) => void;
+  setFilter: (key: keyof Filters, mode: Visibility) => void; t: (text: string, values?: Record<string, string | number>) => string };
 const Context = createContext<UI | null>(null);
 export const PREFERENCES_KEY = 'branchfold.appearance.v1';
 function Provider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<Preferences>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? '{}');
-      return { dark: stored?.dark === true, chinese: stored?.chinese === true };
-    } catch { return { dark: false, chinese: false }; }
+      const mode = (value: unknown) => value === 'show' || value === 'hide' ? value : 'manual';
+      return { dark: stored?.dark === true, chinese: stored?.chinese === true,
+        filters: { projects: mode(stored?.filters?.projects), tasks: mode(stored?.filters?.tasks) } };
+    } catch { return { dark: false, chinese: false, filters: { projects: 'manual', tasks: 'manual' } }; }
   });
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.dark ? 'dark' : 'light';
@@ -18,7 +22,8 @@ function Provider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences)); } catch { /* Appearance remains usable without storage. */ }
   }, [preferences]);
   const t: UI['t'] = (text, values = {}) => (preferences.chinese ? chinese[text] ?? text : text).replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
-  return <Context.Provider value={{ ...preferences, t, setDark: dark => setPreferences(p => ({ ...p, dark })), setChinese: chinese => setPreferences(p => ({ ...p, chinese })) }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...preferences, t, setDark: dark => setPreferences(p => ({ ...p, dark })), setChinese: chinese => setPreferences(p => ({ ...p, chinese })),
+    setFilter: (key, mode) => setPreferences(p => ({ ...p, filters: { ...p.filters, [key]: mode } })) }}>{children}</Context.Provider>;
 }
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const existing = useContext(Context);

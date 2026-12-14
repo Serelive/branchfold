@@ -248,7 +248,8 @@ it('moves a focused tree after existing roots, resolves ID collisions and undoes
   expect(moved[2].children[0]).toMatchObject({ title: 'Draft', done: true, metadata: { note: 'Keep' } });
   expect(moved[2].children[0].id).not.toBe('b');
   await user.click(button('Open'));
-  expect(titles()).toEqual(['Paper', 'Meeting', 'Paper', 'Draft']);
+  expect(titles()).toEqual(['Paper', 'Meeting', 'Paper']);
+  expect(screen.getByRole('treeitem', { selected: true }).getAttribute('aria-expanded')).toBe('false');
   expect(screen.getByRole('treeitem', { selected: true }).getAttribute('data-row-id')).toBe(moved[2].id);
   await user.click(button('Undo'));
   expect(localStorage.getItem(otherKey)).toBe(original);
@@ -342,4 +343,22 @@ it('keeps a same-workspace drop inert and rolls back creating a workspace when t
   expect(screen.getByRole('alert').textContent).toContain('Could not move');
   expect(loadWorkspaces(localStorage).spaces).toHaveLength(2);
   expect(localStorage.getItem(STORAGE_KEY)).toBe(nested);
+});
+
+it('unfolds just the first visible project on each workspace entry and keeps selection on screen', async () => {
+  const user = userEvent.setup();
+  const project = (id: string) => ({ id, title:id, done:false, children:[{ id:id+'1', title:id+'1', done:false, children:[] }] });
+  localStorage.setItem(STORAGE_KEY, serializeForest([
+    { ...project('Old'), done:true, metadata:{archived:true} },project('A'),project('B')
+  ]));
+  render(<App />);
+  expect(titles()).toEqual(['A','A1','B']);
+  await user.click(screen.getByRole('treeitem', { name: 'A' }));
+  await user.keyboard('{ArrowLeft}{ArrowDown}{ArrowRight}');
+  expect(titles()).toEqual(['A','B','B1']);
+  await user.click(screen.getByRole('treeitem',{ name:'B1' }));
+  await create(user,'Courses');
+  await switchTo(user,'Main');
+  expect(titles()).toEqual(['A','A1','B']);
+  expect(screen.getByRole('treeitem',{selected:true}).getAttribute('aria-label')).toBe('B');
 });

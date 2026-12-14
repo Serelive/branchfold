@@ -4,7 +4,7 @@ Branch: `feat/intertwined-roots`. Current behavior is also documented in the [us
 
 ## Completed-branch folding
 
-[completedBranches](../web/outlineOperations.ts) computes view state on opening and confirmed append/replace imports. A branch folds only when it and every descendant are checked; unfinished descendants remain reachable. Undo of import restores the prior view. Completion, stored task data, and explicit manual expansion behavior are unchanged.
+[completedBranches](../web/outlineOperations.ts) folds fully checked branches on confirmed append and replace imports. The [workspace entry rule](shared-editor.md#editing-and-display) now sets root folds separately when opening a tree. Undo of import restores the prior view. Completion, stored task data, and explicit manual expansion behavior are unchanged.
 
 ## Selection, attachment, and clipboard
 

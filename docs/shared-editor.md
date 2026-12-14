@@ -6,7 +6,7 @@ Branchfold uses the same task editor in the browser and VS Code. Markdown and ve
 
 Import copies checklist tasks, their first-paragraph labels, completion, order, and ancestry. Headings, separate notes, ordinary lists, and code examples are omitted. Inline links and formatting remain literal title text. Imports offer append or replace, preview, cancellation, and undo. Appended tasks receive fresh internal IDs. Directory guides, ancestor titles, and leaf drawings start enabled.
 
-Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Tool and queue fields share one trailing annotation. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
+Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Tools, queue dates, visibility marks and goal links share one trailing annotation. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
 
 The browser imports into the active workspace. Export downloads that workspace’s whole tree as a new file, with the workspace name in the filename. Importing establishes no live connection to the original source.
 
@@ -14,11 +14,24 @@ The browser imports into the active workspace. Export downloads that workspace�
 
 The tabs follow the saved workspace order. Each reserves space for its larger, bold active label so switching keeps neighboring tabs in place. The active name opens the workspace menu. The other names stay available as switching and drop targets. The [workspace switcher](../web/WorkspaceSwitcher.tsx) manages a local list of names, stable IDs, and the last active ID. The [storage adapter](../web/storage.ts) reads the original browser tree and tool list as **Main** at their existing keys. New workspaces use ID-specific keys. Renaming changes only the list. Markdown and version-1 JSON remain single-tree formats.
 
-The browser mounts one editor at a time. Switching saves the current selection, focus, folds, display choices, and undo/redo history in memory. Returning restores them if the stored tree still matches. Reload clears this session state. Pending cuts and import previews end on switching. Failed task saves keep the editor open for export. An unreadable tree pauses editing in that workspace while the others remain accessible. VS Code continues to use one document per editor.
+The browser mounts one editor at a time. Switching saves selection, focus, nested folds, display choices and undo history in memory. Returning restores them if the stored tree still matches and resets the root folds. Reload clears this session state. Pending cuts and import previews end on switching. Failed task saves keep the editor open for export. An unreadable tree pauses editing in that workspace while the others remain accessible. VS Code continues to use one document per editor.
 
 Drag a handle onto the sticky workspace strip to move selected subtrees. The **+ New workspace** drop target takes its name from the first moved root, adding a numeric suffix for duplicates. The [move operation](../web/workspaceMoves.ts) appends non-overlapping roots in document order and remaps conflicting IDs. It checks both saved trees, writes the destination first, and restores its previous contents if the source write fails. Local storage has no multi-key transaction, so an interrupted write can leave a duplicate. Use one editing tab at a time.
 
 Each workspace records the same move in its history. Undo and redo update both trees when the move is next in both histories. This protects newer edits in either workspace. Undo returns tasks to their original locations and retains any workspace created by the drop.
+
+## Finished work
+
+[Outline filtering](../web/outlineOperations.ts) applies the project and subtask preferences independently before subtree focus. A checked root uses `archived` and a checked non-root uses `hidden`. The marks travel with the task through Markdown, JSON and recovery drafts.
+
+```markdown
+- [x] Submit proposal <!--branchfold:{"archived":true,"tool":"VSCode"}-->
+  - [x] Collect feedback <!--branchfold:{"hidden":true}-->
+```
+
+Dragging a handle or pressing **H** toggles the appropriate mark in one undo step. Reopening clears the mark on that item. Filters default to hiding marked items and persist locally. Completion previews keep the row under the pointer until release. The queue keeps scheduled entries and can reveal a filtered path temporarily.
+
+The goal map excludes archived roots from visible cards and paths. Their IDs still count as existing projects when clearing missing links. Layers holding archived projects stay in the map. Restoring a project exposes its saved links again.
 
 ## Long-term goals
 
@@ -82,7 +95,7 @@ A deterministic mapping of the trimmed, Unicode-normalized, case-insensitive nam
 
 ## Editing and display
 
-Selection, title editing, subtree focus, and dragging remain distinct. Opening or importing a tree folds checked branches only when all descendants are checked, without modifying the saved data. Opening or importing a tree selects its first unfinished leaf in depth-first document order, even under a completed ancestor. If none exists, selection falls back to the first root; an empty tree has no selection. Editing Enter creates a sibling; Tab/Shift+Tab indent/outdent. Navigation Enter edits; B creates a sibling, C the first child, and Alt+C the last child. Ctrl+Left outdents and Ctrl+Right indents the selected task, including when a row control has focus. Title editing retains native Ctrl+Left/Right text navigation. Existing IME composition guards remain active. Moves work by keyboard and drag, with cycle rejection and session undo/redo.
+Selection, title editing, subtree focus, and dragging remain distinct. Entering a workspace or opening a document expands the first visible root and folds the rest. Imports fold fully checked branches. Initial selection prefers the first visible unfinished leaf in document order and falls back to the first visible root. Editing Enter creates a sibling; Tab/Shift+Tab indent/outdent. Navigation Enter edits; B creates a sibling, C the first child, and Alt+C the last child. Ctrl+Left outdents and Ctrl+Right indents the selected task, including when a row control has focus. Title editing retains native Ctrl+Left/Right text navigation. Existing IME composition guards remain active. Moves work by keyboard and drag, with cycle rejection and session undo/redo.
 
 Leaf handle clicks toggle completion; branch clicks fold/unfold. Long-press previews subtree completion; release confirms, while movement cancels the preview and starts dragging. Checking cascades to descendants; unchecking changes only the selected task. Opening a folded branch reveals the first unchecked leaf's ancestor path, collapses preceding branches, and expands later branches in that subtree. If all leaves are checked, it shows immediate children.
 
@@ -97,7 +110,7 @@ Expandable handles use sharp 18 × 3 px bars rotating around the handle center. 
 | Off | On | Checked parents only; animated |
 | Off | Off | None |
 
-The header holds undo, redo and [Settings](../web/SettingsPanel.tsx). The panel starts closed and groups appearance, tree display, file actions and a collapsible tool list. Choosing an import file closes the panel for preview. Dark mode and Chinese mode start off and persist separately from tasks. Chinese mode translates controls without changing task content. The shared palette explicitly styles the body to avoid inheriting VS Code's foreground color.
+The header holds undo, redo and [Settings](../web/SettingsPanel.tsx). The panel starts closed and groups appearance, tree display, finished work, file actions and a collapsible tool list. Choosing an import file closes the panel for preview. Dark mode and Chinese mode start off and persist separately from tasks. Chinese mode translates controls without changing task content. The shared palette explicitly styles the body to avoid inheriting VS Code's foreground color.
 
 Rows show a handle, title and assigned tools. Narrow rows place tool labels below the title. The action strip appears away from the starting handle during an outline drag and leaves the rows in place. Queue drags stay within the queue. The footer shows the current mode and save state alongside a [shortcut reference](../web/ShortcutGuide.tsx).
 

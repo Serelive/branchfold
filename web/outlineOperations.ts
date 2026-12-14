@@ -1,5 +1,30 @@
 import type { Forest, TaskNode } from './tree';
 
+export type Visibility = 'show' | 'hide' | 'manual';
+export type Filters = { projects: Visibility; tasks: Visibility };
+
+// Keep editing, export and history on the full forest. Filter before applying
+// subtree focus so a focused subtask never acquires project behavior.
+export function filterOutline(forest: Forest, filters: Filters, reveal?: Set<string>): Forest {
+  function visit(nodes: Forest, root: boolean): Forest {
+    const mode = root ? filters.projects : filters.tasks;
+    const flag = root ? 'archived' : 'hidden';
+    return nodes.filter(node => !node.done || mode === 'show' || reveal?.has(node.id) ||
+      (mode === 'manual' && node.metadata?.[flag] !== true))
+      .map(node => node.children.length ? { ...node, children: visit(node.children, false) } : node);
+  }
+  return visit(forest, true);
+}
+
+export function entryFolds(forest: Forest, previous?: Set<string>) {
+  const folds = previous ? new Set(previous) : completedBranches(forest);
+  forest.forEach((node, index) => {
+    if (!index) folds.delete(node.id);
+    else if (node.children.length) folds.add(node.id);
+  });
+  return folds;
+}
+
 // Promote immediate children into the deleted cell's exact sibling position.
 export function deleteCell(forest: Forest, id: string): Forest {
   return forest.flatMap(node => node.id === id ? node.children : [{

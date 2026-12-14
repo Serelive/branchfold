@@ -59,6 +59,30 @@ it('keeps cross-layer links through moves, layout, Markdown and JSON until direc
   expect(() => readGoals([goal('A',2),goal('B',1,['A'])])).toThrow();
 });
 
+it('keeps an archived project layer and its links when clearing genuinely missing project links', async () => {
+  const user = userEvent.setup();
+  const key = projectKey(root.id, 'main');
+  saveForest(localStorage, [{ ...root, done: true, metadata: { archived: true } }]);
+  localStorage.setItem(GOALS_KEY, JSON.stringify([goal('A', 1, [], [key, 'missing'])]));
+  render(<App />);
+  await user.click(button('Goals'));
+  expect(document.querySelector('.goal-project')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove empty layer Deliverable projects' })).toBeNull();
+  await user.click(button('Clear missing project links'));
+  expect(saved()[0].projects).toEqual([key]);
+});
+
+it('preserves archive and hide marks alongside goal links, queue dates and tools in Markdown and drafts', () => {
+  const project = { ...root, done: true, metadata: { ...root.metadata, archived: true },
+    children: [{ ...root.children[0], done: true, metadata: { hidden: true } }] };
+  const goals = [goal('A', 1, [], [project.id])];
+  const reopened = importPlan(exportPlan([project], goals));
+  expect(reopened.forest[0]).toMatchObject({ done: true, tool: root.tool, metadata: project.metadata,
+    children: [{ done: true, metadata: { hidden: true } }] });
+  expect(reopened.goals[0].projects).toEqual([reopened.forest[0].id]);
+  expect(parsePlan(serializePlan([project], goals))).toEqual({ forest: [project], goals });
+});
+
 it('round-trips a document map across new editor IDs, source reordering, tool labels, JSON drafts and goal-only plans', () => {
   const goals = [goal('A'), { ...goal('B', 2, ['A'], ['a']), title: 'Grow --> <能力>' }];
   expect(parsePlan(serializePlan([root], goals))).toEqual({ forest: [root], goals });

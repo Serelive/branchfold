@@ -106,7 +106,14 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   const panel = useRef<HTMLElement>(null);
   const graph = map?.graph ?? { goals: [] };
   const { goals } = graph;
-  const { columns, home } = useMemo(() => columnsFor(graph, projectRoots(sources)), [graph, sources]);
+  const projects = useMemo(() => projectRoots(sources), [sources]);
+  const projectKeys = useMemo(() => new Set(projects.map(p => p.key)), [projects]);
+  const { columns, home } = useMemo(() => columnsFor(graph, projects.filter(p => !p.archived)), [graph, projects]);
+  // A visually empty layer can still hold archived projects and their links.
+  const archivedLayers = useMemo(() => {
+    const positions = new Map(graph.layout?.positions.map(p => [p.key, p.level]));
+    return new Set(projects.filter(p => p.archived).map(p => positions.get(p.key) ?? home));
+  }, [graph.layout, projects, home]);
   const cards = useMemo(() => new Map(columns.flat().map(c => [c.key, c])), [columns]);
   const current = selected ? cards.get(selected) : undefined;
   const branches = new Set(goals.flatMap(g => g.parents));
@@ -164,8 +171,8 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
   function move(card: Card, level: number, slot: number) {
     const next = placeCard(graph, columns, home, card, level, slot);
     if (change({ graph: next })) {
-      const removed = edges.length - next.goals.reduce((n,g) => n + g.parents.length + g.projects.filter(k => cards.has('p'+k)).length, 0);
-      if (removed) setMessage('Invalid links removed. Undo restores the move and links.');
+      const countLinks = (map: Graph) => map.goals.reduce((n, g) => n + g.parents.length + g.projects.length, 0);
+      if (countLinks(next) < countLinks(graph)) setMessage('Invalid links removed. Undo restores the move and links.');
       focus(card.key);
     }
   }
@@ -364,8 +371,8 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
           <button className="open-project" aria-label={t('Show {title} in task tree', { title })}
             onClick={() => onReveal(project.id, project.workspace)}>↗</button>}
       </div>
-      {goal?.projects.some(k => !cards.has('p'+k)) && <button className="missing-project" disabled={!!unavailable.length}
-        onClick={() => change({ graph: { ...graph, goals: goals.map(g => g === goal ? { ...g, projects: g.projects.filter(k => cards.has('p'+k)) } : g) } })}>
+      {goal?.projects.some(k => !projectKeys.has(k)) && <button className="missing-project" disabled={!!unavailable.length}
+        onClick={() => change({ graph: { ...graph, goals: goals.map(g => g === goal ? { ...g, projects: g.projects.filter(k => projectKeys.has(k)) } : g) } })}>
         {t('Clear missing project links')}</button>}
     </div>;
   }
@@ -374,7 +381,7 @@ export default function GoalMap({ sources, unavailable, initial, onChange, onRen
     const slot = preview && 'slot' in preview && preview.level === level ? preview.slot : -1;
     const adding = editing && !editing.key && !editing.insert && editing.level === level;
     const heading = home === level ? t('Deliverable projects') : t('Level {n}', { n: level });
-    const canRemove = !rows.length && columns.length > 1 && !editing && !unavailable.length;
+    const canRemove = !rows.length && !archivedLayers.has(level) && columns.length > 1 && !editing && !unavailable.length;
     return <div key={level} className={'goal-column' + (home === level ? ' project-column' : '')} data-layer={level}>
       <h3>{heading}
         {canRemove && <button className="remove-layer" aria-label={t('Remove empty layer {name}', { name: heading })}

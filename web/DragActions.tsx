@@ -5,13 +5,14 @@ import EditorIcon from './EditorIcon';
 
 type Props = {
   node: TaskNode;
+  project: boolean;
   options: string[];
   target?: string;
   above: boolean;
   status: string;
 };
 
-export default function DragActions({ node, options, target, above, status }: Props) {
+export default function DragActions({ node, project, options, target, above, status }: Props) {
   const { t } = useUI();
   const assigned = new Set(taskTools(node).map(toolKey));
   const tools = uniqueTools([...options, ...taskTools(node)]);
@@ -30,6 +31,9 @@ export default function DragActions({ node, options, target, above, status }: Pr
     </div>
     <div className="drag-commands">
       <span {...zone('focus')}>↗ {t('Focus subtree')}</span>
+      {node.done && (project
+        ? <span {...zone('archive')}>{t(node.metadata?.archived === true ? 'Unarchive' : 'Archive')}</span>
+        : <span {...zone('hide')}>{t(node.metadata?.hidden === true ? 'Unhide' : 'Hide')}</span>)}
       <span {...zone('cell')} className="danger">{t('Delete cell')}</span>
       {!!node.children.length && <span {...zone('subtree')} className="danger">{t('Delete subtree')}</span>}
     </div>

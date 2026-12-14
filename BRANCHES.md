@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: review cross-layer goal links and alignment on dense maps across workspaces. Next, check drag deletion, the tool strip and queue on a touch device.
+Current focus: try archiving and restoring finished work across workspaces. Next, check archive, hide, delete and queue drag targets on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -103,3 +103,10 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Keep the new-layer form compact beside tall columns, center stacks by default and offer **Align to top**
   - [x] Link goals across skipped layers and keep valid links through moves, auto-layout and document reloads
   - [x] Verify 149 tests, TypeScript, both builds, the Firefox Markdown suite and VS Code integration
+  - [x] Merge the goal layer fixes into local `main`
+
+- [x] b7: [archive finished projects and hide finished subtasks](docs/user-guide.md#archive-projects-and-hide-subtasks)
+  - [x] Add separate three-way filters, reversible drag targets and keyboard access in both hosts
+  - [x] Keep archived projects out of Goals and preserve links, dates and task data through restoration
+  - [x] Expand only the first visible project on entry and keep selection visible
+  - [x] Verify 155 tests, TypeScript, both builds, six Firefox suites and VS Code integration

@@ -16,6 +16,7 @@ export function projectRoots(sources: { id?: string; name?: string; forest: Fore
   let order = 0;
   return sources.flatMap(source => source.forest.map(node => ({
     order: order++,
+    archived: node.done && node.metadata?.archived === true,
     key: projectKey(node.id, source.id), workspace: source.id, name: source.name,
     id: node.id, title: node.title, done: node.done,
   })));

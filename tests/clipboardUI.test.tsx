@@ -58,13 +58,15 @@ it('preserves native text clipboard, protects failed cuts, and reports invalid p
   expect(localStorage.getItem(STORAGE_KEY)).toBe(serializeForest(forest));
 });
 
-it('folds finished branches on opening and keeps unfinished descendants visible', () => {
+it('opens the first project and folds later projects regardless of completion', () => {
   const nodes: Forest = [{ ...forest[0], done: true }, { id: 'mixed', title: 'Mixed', done: true, children: [{ id: 'todo', title: 'Todo', done: false, children: [] }] }];
   localStorage.setItem(STORAGE_KEY, serializeForest(nodes));
   render(<App />);
-  expect(screen.getByRole('treeitem', { name: 'Root' }).getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByRole('treeitem', { name: 'Child' })).toBeNull();
-  expect(screen.getByRole('treeitem', { name: 'Todo' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('treeitem', { name: 'Root' }).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('treeitem', { name: 'Child' })).toBeTruthy();
+  expect(screen.getByRole('treeitem', { name: 'Mixed' }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('treeitem', { name: 'Todo' })).toBeNull();
+  expect(screen.getByRole('treeitem', { selected: true }).getAttribute('aria-label')).toBe('Root');
   expect(localStorage.getItem(STORAGE_KEY)).toBe(serializeForest(nodes));
 });
 

@@ -725,3 +725,85 @@ it('selects the first unfinished leaf after import and restores the previous sel
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(screen.getByRole('treeitem', { name: 'Beta' }).getAttribute('aria-selected')).toBe('true');
 });
+
+it('archives a finished project, restores it from Show all and preserves its links and tools', async () => {
+  const user = userEvent.setup();
+  const project = { ...fixture[0], done: true, metadata: { note: 'keep' }, tool: 'VSCode' };
+  localStorage.setItem(STORAGE_KEY, serializeForest([project,fixture[1]]));
+  const goals = [{ id:'g', title:'Goal', level:1, parents:[], projects:[JSON.stringify(['main','a'])] }];
+  localStorage.setItem('branchfold.goals.v1', JSON.stringify(goals));
+  const view = render(<App />);
+  await dragToAction(user, 'Alpha', 'archive', true);
+  expect(screen.getByDisplayValue('Alpha')).toBeTruthy();
+  await dragToAction(user, 'Alpha', 'archive');
+  expect(screen.queryByDisplayValue('Alpha')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0]).toEqual({ ...project, metadata: { note:'keep', archived:true } });
+  await user.click(screen.getByRole('button', { name:'Undo' }));
+  expect(screen.getByDisplayValue('Alpha')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name:'Redo' }));
+  expect(screen.queryByDisplayValue('Alpha')).toBeNull();
+  await openSettings(user);
+  await user.selectOptions(screen.getByRole('combobox', { name:'Finished projects' }), 'show');
+  view.unmount(); render(<App />);
+  expect(screen.getByText('Archived')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name:'Goals' }));
+  expect(screen.queryByText('Alpha')).toBeNull();
+  expect(screen.queryByText('Clear missing project links')).toBeNull();
+  expect(screen.getByText('Beta')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name:'Task tree' }));
+  await dragToAction(user, 'Alpha', 'archive');
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0]).toEqual(project);
+  await user.click(screen.getByRole('button', { name:'Goals' }));
+  expect(screen.getByText('Alpha')).toBeTruthy();
+  expect(document.querySelectorAll('.goal-connections path')).toHaveLength(1);
+});
+
+it('keeps manual subtask hiding independent of project visibility even in focus and on reload', async () => {
+  const user = userEvent.setup();
+  const nodes = [{ ...fixture[0], children:[...fixture[0].children, { ...fixture[1], id:'other', title:'Other', done:true }] },
+    { ...fixture[1], done:true }];
+  localStorage.setItem(STORAGE_KEY,serializeForest(nodes));
+  const view = render(<App />);
+  await navigate(user,'Alpha','h');
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(serializeForest(nodes));
+  await navigate(user,'Child','f');
+  await dragToAction(user,'Child','hide');
+  expect(screen.queryByDisplayValue('Child')).toBeNull();
+  expect(screen.getByDisplayValue('Other')).toBeTruthy();
+  expect(screen.queryByRole('navigation', {name:'Subtree navigation'})).toBeNull();
+  await openSettings(user);
+  await user.selectOptions(screen.getByRole('combobox',{name:'Finished subtasks'}),'hide');
+  expect(screen.queryByDisplayValue('Other')).toBeNull();
+  expect(screen.getByDisplayValue('Beta')).toBeTruthy();
+  await user.selectOptions(screen.getByRole('combobox',{name:'Finished projects'}),'hide');
+  expect(screen.queryByDisplayValue('Beta')).toBeNull();
+  await user.selectOptions(screen.getByRole('combobox',{name:'Finished subtasks'}),'show');
+  view.unmount(); render(<App />);
+  expect(screen.getByText('Hidden')).toBeTruthy();
+  expect(screen.queryByDisplayValue('Beta')).toBeNull();
+  await dragToAction(user, 'Child','hide');
+  expect(screen.queryByText('Hidden')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes).toEqual(nodes);
+});
+
+it('hides a checked item only on release and clears marks on reopening', async () => {
+  const user = userEvent.setup();
+  const nodes = [{ ...fixture[1], done:true, metadata:{ archived:true, queueDate:'2027-01-01' } }];
+  localStorage.setItem(STORAGE_KEY,serializeForest(nodes));
+  render(<App />);
+  expect(screen.getByText(/All projects are hidden/)).toBeTruthy();
+  await openSettings(user);
+  await user.selectOptions(screen.getByRole('combobox',{name:'Finished projects'}),'show');
+  await navigate(user,'Beta',' ');
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0].metadata).toEqual({queueDate:'2027-01-01'});
+  await openSettings(user);
+  await user.selectOptions(screen.getByRole('combobox',{name:'Finished projects'}),'hide');
+  await user.click(screen.getByRole('button',{name:'Close settings'}));
+  const handle = screen.getByRole('button',{ name:'Node control Beta' });
+  await user.pointer({target:handle,keys:'[MouseLeft>]'});
+  await waitFor(() => expect(handle.getAttribute('aria-pressed')).toBe('true'));
+  expect(screen.getByDisplayValue('Beta')).toBeTruthy();
+  await user.pointer({keys:'[/MouseLeft]'});
+  expect(screen.queryByDisplayValue('Beta')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0].done).toBe(true);
+});
