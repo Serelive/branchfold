@@ -227,6 +227,9 @@ summary:hover { color: var(--accent); }
 .finished-work select { width: 52%; }
 .files div { display: grid; grid-template-columns: 1fr repeat(2, 72px); align-items: center; gap: 6px; margin-top: 6px; }
 .files button { padding: 4px; color: var(--accent); }
+.files .pdf-export { grid-template-columns: auto minmax(0, 1fr) 72px; }
+.pdf-export select { width: 100%; }
+.files small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
 .tools-section { border-top: 1px solid var(--border); }
 .tools-section summary { padding: 12px 0 4px; font-weight: 600; }
 .tools-section[open] svg { transform: rotate(180deg); }

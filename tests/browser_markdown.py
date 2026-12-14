@@ -415,19 +415,19 @@ print('PASS: compact new layer form, cross-layer goal drag, reload and default c
 # Real pointer drags, including the inverse actions when all finished work is shown.
 js('localStorage.clear()')
 load([{**task('Done', {**task('Step'), 'done':True}), 'done':True}, task('Next', task('Later'))])
-def drop_finished(title, action):
+def drop_action(title, action):
  pointer_actions([point_to('[aria-label="Node control '+title+'"]'), {'type':'pointerDown','button':0},
                   {'type':'pointerMove','origin':'pointer','duration':100,'x':28,'y':7}])
  target='[data-task-drop="'+action+'"]'
  assert el(target)
- assert not js('return document.querySelector(arguments[0])','[data-task-drop="'+('hide' if action=='archive' else 'archive')+'"]')
+ if action in ('archive', 'hide'): assert not js('return document.querySelector(arguments[0])','[data-task-drop="'+('hide' if action=='archive' else 'archive')+'"]')
  if action=='archive': (ARTIFACTS/'archive-drag.png').write_bytes(base64.b64decode(req('/screenshot')))
  pointer_actions([point_to(target),{'type':'pointerUp','button':0}])
 assert not js('return document.querySelector("[data-row-id=Later]")')
-drop_finished('Step','hide')
+drop_action('Step','hide')
 assert stored()[0]['children'][0]['metadata']['hidden']
 assert not js('return document.querySelector("[data-row-id=Step]")')
-drop_finished('Done','archive')
+drop_action('Done','archive')
 assert stored()[0]['metadata']['archived']
 req('/refresh',{})
 wait('document.querySelector("[data-row-id=Later]")')
@@ -441,7 +441,48 @@ assert js('return document.querySelectorAll(".visibility-tag").length')==2
 click('.goals-trigger')
 assert js('return document.querySelectorAll(".goal-project").length')==1
 click('.goals-trigger')
-drop_finished('Step','hide')
-drop_finished('Done','archive')
+drop_action('Step','hide')
+drop_action('Done','archive')
 assert 'metadata' not in stored()[0] and 'metadata' not in stored()[0]['children'][0]
 print('PASS: archive, hide, restore, goal exclusion and first visible project on reload')
+
+# Capture real PDF downloads from the drag dock and the settings panel.
+def watch_pdf_downloads():
+ js('''const create = URL.createObjectURL;
+ URL.createObjectURL = blob => { window.pdfBlob = blob; return create(blob) };
+ HTMLAnchorElement.prototype.click = function(){window.pdfName = this.download}''')
+ return stored()
+js('localStorage.clear()')
+load([task('Research', task('Proposal', {**task('文献综述'), 'done':True, 'tool':'Obsidian',
+      'metadata':{'queueDate':'2026-12-18','hidden':True}}), task('Review')),
+      {**task('Courses', task('Homework')), 'done':True, 'metadata':{'archived':True}}])
+before = watch_pdf_downloads()
+def capture_pdf(scope, name):
+ wait('window.pdfName')
+ assert js('return window.pdfName') == 'branchfold-'+name+'.pdf'
+ assert js('return window.pdfBlob.type') == 'application/pdf'
+ data = req('/execute/async',{'script':'''const done = arguments[0], reader = new FileReader();
+ reader.onload = () => done(reader.result.split(',')[1]); reader.readAsDataURL(window.pdfBlob);
+ window.pdfName = null;''','args':[]})
+ pdf = base64.b64decode(data)
+ assert pdf.startswith(b'%PDF-') and pdf.rstrip().endswith(b'%%EOF')
+ (ARTIFACTS/(scope+'.pdf')).write_bytes(pdf)
+ assert stored() == before
+drop_action('Proposal','pdf')
+capture_pdf('subtree','Proposal')
+drop_action('Research','pdf')
+capture_pdf('project','Research')
+click('.settings-trigger')
+click('.pdf-export button')
+capture_pdf('workspace','Main')
+print('PASS: drag to PDF for project and subtree, whole workspace PDF and unchanged source')
+# A folded project with enough entries to force page breaks and a long title.
+click('.settings-heading button')
+js('localStorage.clear()')
+load([task('Application', *[task('Task %02d' % i, task('Read the project brief %02d' % i)) for i in range(20)]),
+      task('Project B', task('Long label ' + 'abcde'*36), task('Last task'))])
+before = watch_pdf_downloads()
+click('.settings-trigger')
+click('.pdf-export button')
+capture_pdf('pages','Main')
+print('PASS: multi-page PDF from folded and expanded projects')

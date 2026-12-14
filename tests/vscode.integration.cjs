@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const { saveTree, createEditorPort, openDocument } = require('../extension/dist/extension.cjs');
+const { saveTree, createEditorPort, openDocument, exportPdf } = require('../extension/dist/extension.cjs');
 exports.run = async function () {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'branchfold-host-'));
   const file = path.join(folder, 'BRANCHES.md');
@@ -21,7 +21,12 @@ exports.run = async function () {
     const nonce = panel.webview.html.match(/nonce="([^"]+)"/)[1];
     const appearanceProbe = `<script nonce="${nonce}">
       (() => {
-        const api = acquireVsCodeApi(); window.acquireVsCodeApi = () => api;
+        const api = acquireVsCodeApi();
+        // Inspect the actual export payload without opening an interactive Save As dialog.
+        window.acquireVsCodeApi = () => ({ postMessage: message => {
+          if (message.type === 'pdf') api.postMessage({ ...message, type: 'pdfProbe' });
+          else api.postMessage(message);
+        }});
         localStorage.removeItem('branchfold.appearance.v1');
         const waitFor = predicate => new Promise((resolve, reject) => {
           let attempts = 0;
@@ -151,18 +156,40 @@ exports.run = async function () {
           document.querySelector('[role="treeitem"][aria-label="Original"]').focus();
           document.querySelector('[role="treeitem"][aria-label="Original"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
           await waitFor(() => !document.querySelector('.pre-cut') && document.querySelector('[aria-label="Child"][role="treeitem"]').getAttribute('aria-level') === '1');
+          document.querySelector('.settings-trigger').click();
+          await waitFor(() => !document.querySelector('.settings-panel').hidden);
+          document.querySelector('[aria-label="Chinese mode"]').click();
+          await waitFor(() => document.documentElement.lang === 'zh-CN');
+          document.querySelector('.pdf-export button').click();
+          await waitFor(() => document.querySelector('.pdf-export button').disabled);
+          await waitFor(() => !document.querySelector('.pdf-export button').disabled);
+          document.querySelector('.setting-toggle:nth-of-type(2) input').click();
           api.postMessage({ type: 'appearanceProbe', samples, badgeColors, loaded: document.readyState });
         })().catch(error => api.postMessage({ type: 'appearanceProbe', error: String(error) }));
       })();
     </script>`;
+    let pdf;
     const appearance = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Markdown webview did not render')), 15000);
       const listener = panel.webview.onDidReceiveMessage(message => {
+        if (message.type === 'pdfProbe') pdf = message.bytes;
         if (message.type === 'appearanceProbe') { clearTimeout(timer); listener.dispose(); resolve(message); }
       });
       panel.webview.html = panel.webview.html.replace('</head>', appearanceProbe + '</head>');
     });
     assert.equal(appearance.error, undefined);
+    assert.ok(pdf instanceof ArrayBuffer && Buffer.from(pdf).toString('ascii', 0, 5) === '%PDF-', 'Expected a PDF from the webview');
+    const exportRequest = { bytes: pdf, name: 'Example' };
+    const output = vscode.Uri.file(path.join(folder, 'example.pdf'));
+    assert.equal(await exportPdf(document.uri, exportRequest, async () => undefined), false);
+    await assert.rejects(exportPdf(document.uri, exportRequest, async () => document.uri), /separate PDF/);
+    assert.equal(await exportPdf(document.uri, exportRequest, async options => {
+      assert.equal(path.basename(options.defaultUri.fsPath), 'branchfold-Example.pdf');
+      return output;
+    }), true);
+    assert.deepEqual(await fs.readFile(output.fsPath), Buffer.from(pdf));
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+    passed.push('webview exports a Chinese PDF, supports cancellation and protects the Markdown source');
     assert.deepEqual(appearance.badgeColors[0], appearance.badgeColors[2]);
     assert.notDeepEqual(appearance.badgeColors[0], appearance.badgeColors[1]);
     assert.equal(appearance.loaded, 'complete');

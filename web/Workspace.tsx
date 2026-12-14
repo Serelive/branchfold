@@ -111,7 +111,10 @@ function DocumentEditor() {
   </section>;
   return <div inert={!!s.pending} aria-busy={!!s.pending}>
     <App key={generation} document={{ initialForest: s.forest, graph: s.graph, onGoals: graph => change(s.forest, graph), onChange: change, onSave: save,
-      onExport: (forest, format) => documentHost!.postMessage({ type: 'export', tree: serializePlan(forest, s.graph.goals, s.graph.layout), format }),
+      name: s.base.name,
+      onExport: request => documentHost!.postMessage(request.format === 'pdf'
+        ? { type: 'pdf', bytes: request.bytes, name: request.name }
+        : { type: 'export', tree: serializePlan(request.forest, s.graph.goals, s.graph.layout), format: request.format }),
       status: s.pending ? t("Saving…") : s.dirty ? t("Unsaved changes · Ctrl/Cmd+S to save") : t("Changes stay in this editor until Save"), toolbar }} />
   </div>;
 }

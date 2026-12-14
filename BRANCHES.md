@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: try archiving and restoring finished work across workspaces. Next, check archive, hide, delete and queue drag targets on a touch device.
+Current focus: review PDF exports of real projects and subtrees. Next, check PDF, archive, hide, delete and queue drag targets on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -111,3 +111,10 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Expand only the first visible project on entry and keep selection visible
   - [x] Verify 155 tests, TypeScript, both builds, six Firefox suites and VS Code integration
   - [x] Document [Markdown storage](docs/markdown-storage.md) for tasks, queues, archives and goal maps across both hosts
+  - [x] Merge into main and confirm CI and GitHub Pages deployment for `8f30c44`
+
+- [x] b8: [export task outlines as PDF](docs/user-guide.md#export-a-pdf)
+  - [x] Export the workspace, containing project or selected subtree in the browser and VS Code
+  - [x] Drag a handle to export its whole branch with dates, tools and completion marks
+  - [x] Verify 159 tests, web and extension builds, Firefox drag exports, VS Code file writes and bilingual PDF rendering
+- [ ] Consider queue and goal-map exports separately

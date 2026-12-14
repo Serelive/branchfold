@@ -5,6 +5,7 @@ export type HostMessage =
   | { type: 'saveResult'; requestId: string; ok: boolean; message: string; document: DocumentSnapshot }
   | { type: 'notice'; message: string };
 export type HostRequest =
+  | { type: 'pdf'; bytes: ArrayBuffer; name: string }
   | { type: 'ready' | 'source' }
   | { type: 'save'; requestId: string; version: number; source: string; tree: string }
   | { type: 'draft'; document: DocumentSnapshot; tree: string; dirty: boolean }

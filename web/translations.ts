@@ -1,5 +1,9 @@
 // UI strings only: task titles and imported document contents are never translated.
 export const chinese: Record<string, string> = {
+  'PDF scope': 'PDF 导出范围', 'Export as PDF': '导出为 PDF', 'Document': '文档', 'Project': '项目', 'Subtree': '子树',
+  'Selected project': '所选任务所属项目', 'Selected subtree': '所选子树', 'Preparing PDF…': '正在生成 PDF…',
+  'PDF includes folded and hidden tasks.': 'PDF 包含折叠和隐藏的任务。', 'PDF export failed. Please try again.': 'PDF 导出失败，请重试。',
+  '{done} of {total} completed': '已完成 {done} 项，共 {total} 项', 'PDF exported.': 'PDF 已导出。',
   'Finished work': '已完成的工作', 'Finished projects': '已完成的项目', 'Finished subtasks': '已完成的子任务',
   'Show all': '全部显示', 'Hide all': '全部隐藏', 'Hide archived only': '仅隐藏已归档项目', 'Hide marked only': '仅隐藏手动标记项',
   'Archive': '归档', 'Unarchive': '取消归档', 'Hide': '隐藏', 'Unhide': '取消隐藏',

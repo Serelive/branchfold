@@ -24,8 +24,9 @@ import type { Graph } from './goals';
 import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
 import { localDay, placeInQueue, queueDate, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
 
-function download(content: string, format: 'json' | 'md', name: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8' }));
+function download(content: BlobPart, format: 'json' | 'md' | 'pdf', name: string) {
+  const type = format === 'pdf' ? 'application/pdf' : format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8';
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url; link.download = `branchfold-${name.replace(/[\\/:*?"<>|]/g, '-')}.${format}`; link.click();
   const revoke = URL.revokeObjectURL;
@@ -40,10 +41,11 @@ type Drop = { id: string; position: DropPosition };
 type AppProps = {
   document?: {
     initialForest: Forest;
+    name?: string;
     graph?: Graph;
     onGoals?: (graph: Graph) => void;
     onChange: (forest: Forest) => void;
-    onExport: (forest: Forest, format: 'json' | 'md') => void;
+    onExport: (request: { forest: Forest; format: 'json' | 'md' } | { format: 'pdf'; bytes: ArrayBuffer; name: string }) => void;
     onSave: () => void;
     status: string;
     toolbar: ReactNode;
@@ -167,6 +169,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const [importMode, setImportMode] = useState<'replace' | 'append'>('replace');
   const [importFormat, setImportFormat] = useState<'json' | 'md'>('json');
   const [notice, setNotice] = useState('');
+  const [pdfScope, setPdfScope] = useState('all');
+  const [rendering, setRendering] = useState(false);
   const editor = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const markdownInput = useRef<HTMLInputElement>(null);
@@ -473,11 +477,32 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   function requestDelete(id: string) {
     if (findNode(forest, id)!.children.length) setPendingDelete(id); else remove(id);
   }
+  const workspaceName = host?.name ?? space?.index.spaces.find(item => item.id === spaceId)?.name ?? 'backup';
+  const pdfSelection = useMemo(() => selectedId ? nodePath(forest, selectedId) : [], [forest, selectedId]);
+  const pdfRoot = pdfScope === 'project' ? pdfSelection[0] : pdfSelection.at(-1);
+  async function exportPdf(id?: string) {
+    if (rendering || !forest.length) return;
+    const root = id ? findNode(forest, id) : undefined;
+    if (id && !root) return;
+    const name = root ? root.title.trim() || t('Untitled task') : workspaceName;
+    const scope = root ? forest.includes(root) ? 'Project' : 'Subtree' : host ? 'Document' : 'Workspace';
+    setRendering(true);
+    setNotice('Preparing PDF…');
+    try {
+      const { renderPdf } = await import('./pdf');
+      const bytes = await renderPdf(root ? [root] : forest, scope, name, t);
+      const file = Array.from(name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-')).slice(0, 50).join('');
+      const buffer = bytes.slice().buffer;
+      if (host) host.onExport({ format: 'pdf', bytes: buffer, name: file });
+      else download(buffer, 'pdf', file);
+      setNotice('');
+    } catch { setNotice('PDF export failed. Please try again.'); }
+    finally { setRendering(false); }
+  }
   function exportTree(format: 'json' | 'md') {
     try {
-      if (host) host.onExport(forest, format);
-      else download(format === 'json' ? serializeForest(forest) : exportMarkdown(forest), format,
-        space?.index.spaces.find(item => item.id === spaceId)?.name ?? 'backup');
+      if (host) host.onExport({ forest, format });
+      else download(format === 'json' ? serializeForest(forest) : exportMarkdown(forest), format, workspaceName);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Export failed.'); }
   }
   async function readBackup(file: File, format: 'json' | 'md') {
@@ -684,6 +709,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
 
   function dropAction(id: string, action: string, anchor: HTMLElement) {
     if (action === 'focus') zoom(id);
+    else if (action === 'pdf') void exportPdf(id);
     else if (action === 'archive' || action === 'hide') change(toggleVisibility(forest, id));
     else if (action === 'cell' || action === 'subtree') remove(id, false, action === 'cell');
     else if (action === 'create') setToolEditor({ id, anchor, create: true });
@@ -882,6 +908,17 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
               <button aria-label={t(format === 'md' ? 'Import Markdown' : 'Import JSON')} onClick={() => (format === 'md' ? markdownInput : fileInput).current?.click()}>{t("Import")}</button>
               <button aria-label={t(format === 'md' ? 'Export Markdown' : 'Export JSON')} onClick={() => exportTree(format)}>{t("Export")}</button>
             </div>)}
+            <div className="pdf-export">
+              <span>PDF</span>
+              <select aria-label={t('PDF scope')} value={pdfScope} onChange={e => setPdfScope(e.target.value)}>
+                <option value="all">{t(host ? 'Document' : 'Workspace')}</option>
+                <option value="project" disabled={!pdfSelection.length}>{t('Selected project')}</option>
+                <option value="branch" disabled={!pdfSelection.length}>{t('Selected subtree')}</option>
+              </select>
+              <button aria-label={t('Export as PDF')} disabled={rendering || !forest.length || (pdfScope !== 'all' && !pdfRoot)}
+                onClick={() => void exportPdf(pdfScope === 'all' ? undefined : pdfRoot?.id)}>{rendering ? '…' : t('Export')}</button>
+            </div>
+            <small>{t('PDF includes folded and hidden tasks.')}</small>
           </fieldset>
         </SettingsPanel>
         </>}
@@ -976,7 +1013,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         </div>
         {dragged && <DragActions node={dragged} project={forest.includes(dragged)} options={toolOptions} target={action}
           above={(pointer.current?.startY ?? 0) > innerHeight - 185}
-          status={action === 'cell' && dragged.children.length ? t('Keep children in place') :
+          status={action === 'pdf' ? t('PDF includes folded and hidden tasks.') :
+            action === 'cell' && dragged.children.length ? t('Keep children in place') :
             action === 'subtree' ? t('Remove {count} tasks', { count: flatten([dragged]).length }) :
             queueDrop ? t('Schedule on {day}', { day: queueDrop.day }) : dropSpace ? movePrompt :
             drop ? t('Drop {position} {title}', { position: t(drop.position), title: findNode(forest, drop.id)?.title || t('untitled task') }) :

@@ -68,6 +68,14 @@ Set **Import mode** to **Replace tree** or **Append roots** before choosing the 
 
 Click **Export** beside Markdown for a nested checklist or JSON for a version-1 backup. Both export the whole tree. Browser imports leave the original file unchanged.
 
+## Export a PDF
+
+Drag a task’s circle onto **Export as PDF**. A root exports its entire project. Any other task exports that task and its descendants. The original stays in place.
+
+For a whole workspace, open **Settings → Import and export**. Choose **Workspace** in the PDF row and click **Export**. VS Code calls this scope **Document** and opens a Save As dialog. You can also choose **Selected project** to include the root containing the active task, or **Selected subtree** to start at the active task.
+
+**Check the scope before sharing.** The PDF includes folded, hidden and archived items within that scope. It shows completion marks, tools, scheduled dates and a count of completed items. Queue and goal-map views stay out of the PDF. Use Markdown or JSON to import the tree again.
+
 ## Edit a project document in VS Code
 
 Build and launch the development host from the repository root:
@@ -98,6 +106,7 @@ A strip appears while you drag. Drop the task on one of these targets to act on 
 | Tool tag | **+** assigns the tool and **−** removes it. Hold near either end of the tag list to scroll. |
 | New tool | Type a name and press Enter to create and assign it. |
 | Focus subtree | Show this branch. Use the breadcrumbs or Escape to go back. |
+| Export as PDF | Download the dragged branch or choose a PDF destination in VS Code. |
 | Archive / Unarchive | Remove a checked project from Goals or restore it with its links. |
 | Hide / Unhide | Mark a checked subtask for hiding or clear the mark. |
 | Delete cell | Remove this task and promote its children in place. |

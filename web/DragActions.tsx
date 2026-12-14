@@ -31,6 +31,7 @@ export default function DragActions({ node, project, options, target, above, sta
     </div>
     <div className="drag-commands">
       <span {...zone('focus')}>↗ {t('Focus subtree')}</span>
+      <span {...zone('pdf')}>{t('Export as PDF')}</span>
       {node.done && (project
         ? <span {...zone('archive')}>{t(node.metadata?.archived === true ? 'Unarchive' : 'Archive')}</span>
         : <span {...zone('hide')}>{t(node.metadata?.hidden === true ? 'Unhide' : 'Hide')}</span>)}

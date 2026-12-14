@@ -14,6 +14,9 @@
     "build:extension": "npm run build && node scripts/build-extension.mjs"
   },
   "dependencies": {
+    "@expo-google-fonts/noto-sans-sc": "^0.4.4",
+    "@pdfme/pdf-lib": "^6.2.8",
+    "fontkit": "^3.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "remark-gfm": "^4.0.1",

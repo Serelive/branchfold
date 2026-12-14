@@ -12,6 +12,20 @@ export function activate(context) {
   }));
 }
 
+export async function exportPdf(uri, message, chooseFile = vscode.window.showSaveDialog) {
+  if (!(message.bytes instanceof ArrayBuffer) || typeof message.name !== 'string' || /[\\/]/.test(message.name))
+    throw new Error('Invalid PDF export.');
+  const content = new Uint8Array(message.bytes);
+  if (new TextDecoder().decode(content.subarray(0, 5)) !== '%PDF-') throw new Error('Invalid PDF export.');
+  const target = await chooseFile({
+    defaultUri: vscode.Uri.joinPath(uri, '..', `branchfold-${message.name}.pdf`), filters: { PDF: ['pdf'] },
+  });
+  if (!target) return false;
+  if (target.toString() === uri.toString() || !/\.pdf$/i.test(target.path)) throw new Error('Choose a separate PDF file.');
+  await vscode.workspace.fs.writeFile(target, content);
+  return true;
+}
+
 export async function openDocument(context, uri) {
   if (uri.scheme !== 'file') { vscode.window.showErrorMessage('Choose a local Markdown file.'); return; }
   const bytes = await vscode.workspace.fs.readFile(uri);
@@ -24,7 +38,7 @@ export async function openDocument(context, uri) {
   const nonce = randomBytes(16).toString('hex');
   let html = await readFile(vscode.Uri.joinPath(media, 'index.html').fsPath, 'utf8');
   html = html.replace(/(?:src|href)="\.\/([^" ]+)"/g, (match, path) => match.replace('./' + path, panel.webview.asWebviewUri(vscode.Uri.joinPath(media, path)).toString()));
-  html = html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${panel.webview.cspSource} 'unsafe-inline'; img-src ${panel.webview.cspSource} blob:;">`).replace(/<script /g, `<script nonce="${nonce}" `);
+  html = html.replace('<head>', `<head><meta property="csp-nonce" nonce="${nonce}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; connect-src ${panel.webview.cspSource}; style-src ${panel.webview.cspSource} 'unsafe-inline'; img-src ${panel.webview.cspSource} blob:;">`).replace(/<script /g, `<script nonce="${nonce}" `);
   panel.webview.html = html;
   let busy = false;
   const draftKey = `branchfold.draft:${uri.toString()}`;
@@ -50,6 +64,10 @@ export async function openDocument(context, uri) {
           panel.title = `${draft ? '● ' : ''}Branchfold · ${uri.path.split('/').pop()}`;
           await context.workspaceState?.update(draftKey, draft ?? undefined);
           return;
+        }
+        if (message.type === 'pdf') {
+          if (!await exportPdf(uri, message)) return;
+          await panel.webview.postMessage({ type: 'notice', message: 'PDF exported.' }); return;
         }
         if (message.type === 'export') {
           if (!['json', 'md'].includes(message.format)) throw new Error('Unknown export format.');

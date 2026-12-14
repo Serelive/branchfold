@@ -8,7 +8,13 @@ Import copies checklist tasks, their first-paragraph labels, completion, order, 
 
 Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Tools, queue dates, visibility marks and goal links share one trailing annotation. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
 
-The browser imports into the active workspace. Export downloads that workspace’s whole tree as a new file, with the workspace name in the filename. Importing establishes no live connection to the original source.
+The browser imports into the active workspace. Markdown and JSON exports download that workspace’s whole tree as a new file, with the workspace name in the filename. Importing establishes no live connection to the original source.
+
+### PDF snapshots
+
+The [PDF renderer](../web/pdf.ts) reads the current working tree, including unsaved edits. Settings resolves the active task against the full tree to export its project, its subtree or the whole workspace or document. A drag starts at the dragged node. Filtering, folding and focusing leave the export contents unchanged. Scheduled dates appear beside tool labels and visibility marks. The queue and goal graph are separate views.
+
+Both hosts generate searchable A4 pages locally. The browser downloads a PDF blob. The extension passes the bytes to the host for a separate Save As operation. The renderer loads on demand and embeds a subset of the bundled Noto Sans SC font for text beyond basic Latin. Unsupported characters appear as Unicode codes such as `[U+1F680]`. The [build](../vite.config.ts) ships the font license with the assets.
 
 ## Browser workspaces
 
