@@ -110,3 +110,4 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Keep archived projects out of Goals and preserve links, dates and task data through restoration
   - [x] Expand only the first visible project on entry and keep selection visible
   - [x] Verify 155 tests, TypeScript, both builds, six Firefox suites and VS Code integration
+  - [x] Document [Markdown storage](docs/markdown-storage.md) for tasks, queues, archives and goal maps across both hosts

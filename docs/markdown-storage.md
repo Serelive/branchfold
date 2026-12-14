@@ -1,0 +1,70 @@
+# How Branchfold stores a plan in Markdown
+
+Branchfold writes each task once, as a checklist item. The checkbox records completion, indentation records parentage, and line order sets sibling order. A trailing HTML comment holds optional task data. In VS Code, a separate comment defines the document’s long-term goals.
+
+**The browser’s shared goal map lives in local storage.** Exporting every workspace, even as JSON, leaves that map behind. Keep the original site data if you need its goals and connections.
+
+## What travels with the file
+
+| Action | Tasks, tool labels, queue and visibility marks | Goal map |
+| --- | --- | --- |
+| Browser Markdown export | Entire active workspace, including filtered branches | Shared map stays in the browser |
+| VS Code **Save document** or Markdown export | Entire document tree | Includes document goals, connections and layout |
+| **Import** in either editor | Appends or replaces tasks | Leaves the current map in place |
+| VS Code **Branchfold: Open Markdown Task Document** | Loads the file’s tree | Rebuilds the map from the file |
+
+Opening a file leaves its contents untouched. **Save document** replaces it with the structured checklist and goal map. Headings, separate notes and other unstructured content are omitted. Use **Export** to write a separate copy if you need the original text.
+
+## A complete example
+
+```markdown
+- [ ] Submit proposal <!--branchfold:{"goalIds":["g2"],"tools":["VSCode","Obsidian"]}-->
+  - [x] Collect references <!--branchfold:{"hidden":true}-->
+  - [ ] Draft abstract <!--branchfold:{"queueDate":"2026-12-18","queueOrder":2}-->
+- [x] Run pilot <!--branchfold:{"archived":true,"goalIds":["g2"],"tool":"VSCode"}-->
+
+<!--branchfold-goals:[{"id":"g1","title":"Improve research skills","level":1,"parents":[]},{"id":"g2","title":"Gain field experience","level":2,"parents":["g1"]}]-->
+```
+
+Both projects support **Gain field experience**, which in turn supports **Improve research skills**. **Run pilot** retains its link while archived. Restoring it brings the project back into the map. **Draft abstract** appears in the queue on December 18, even though its parent has no date.
+
+## How to read a task line
+
+An ordinary task needs only `- [ ] Title` or `- [x] Title`. Branchfold writes two spaces per nesting level. When editing by hand, put all optional fields in **one** `<!--branchfold:{...}-->` comment at the end of the title. Use valid JSON with double-quoted keys.
+
+| Field | Meaning |
+| --- | --- |
+| `tool` or `tools` | One label as a string or several as an array of strings. Use one form per task. |
+| `queueDate` | Local calendar date in `YYYY-MM-DD` form. Each dated task has its own queue entry. |
+| `queueOrder` | Numeric rank within the date, smallest first. Fractional values allow inserting between entries. |
+| `archived: true` | Manually archived, completed root project. Excluded from Goals even when the outline shows all projects. |
+| `hidden: true` | Manually hidden, completed subtask. Its descendants stay attached. |
+| `goalIds` | Array of goal IDs supported by this root project. A project can support multiple goals. |
+| `goalPosition` | Optional root card position as `[layer, row]`. Layers start at 1 and rows start at 0. |
+
+**Queue.** Branchfold groups dated tasks at display time. Empty day headings and descendants shown for context take no extra lines in the file. A missing rank counts as zero. Ties follow workspace order, then outline order. Unscheduling removes both queue fields. Checking a queued item updates its original checkbox.
+
+**Visibility.** Archiving or hiding keeps the branch in place, including any scheduled entries. Reopening the item in Branchfold clears its mark. The two **Finished work** filters are local preferences. Choosing **Hide all** leaves the saved marks unchanged.
+
+## How the goal map is reconstructed
+
+The standalone `<!--branchfold-goals:...-->` comment belongs at the top level, separated from the checklist by a blank line. In the example it contains an array of goals. Each has a unique string `id`, a `title`, a one-based `level` and a `parents` array of IDs. Array order sets the order of goals within each level. Parents can be in any earlier level. Only goals without child goals can link to projects, and those projects must be farther right.
+
+Markdown imports generate fresh task IDs. A project carries its own `goalIds` on the root line, so renaming or reordering that line preserves its links. Indenting it under another task makes it a subtask. On reopening, Branchfold drops that line’s project links and map position.
+
+For a custom layout, the standalone comment contains an object. Here the map has four layers (`depth`), new projects start in layer 4 (`home`), and **Run pilot** occupies the first row of layer 3.
+
+```markdown
+- [ ] Run pilot <!--branchfold:{"goalIds":["g1"],"goalPosition":[3,0]}-->
+
+<!--branchfold-goals:{"goals":[{"id":"g1","title":"Improve research skills","level":1,"parents":[]}],"depth":4,"home":4}-->
+```
+
+## Editing and backup checks
+
+- Keep the goal definitions and project annotations together. Duplicate goal blocks, unknown goal references in a map or invalid layer relationships can prevent the document from loading.
+- Malformed or repeated task comments can become literal title text. Branchfold preserves other keys in a valid task annotation, except the retired `deadline` field. Use `queueDate` for scheduling.
+- HTML comments are visible in the raw file and Git history. Anyone with the file can read archived tasks and goal titles.
+- Browser workspace names and order, the tool catalog, display preferences, folds, selection and undo history stay outside Markdown. The browser stores the shared map under `branchfold.goals.v1` and identifies each project by workspace ID and task ID. Importing a Markdown copy creates new identities.
+
+The [Markdown adapter](../web/markdown.ts) reads and writes task lines. The [goal document adapter](../web/goalDocument.ts) joins projects to the [goal graph](../web/goals.ts). The [queue](../web/queue.ts) and [outline filters](../web/outlineOperations.ts) derive their views from the same tasks.
