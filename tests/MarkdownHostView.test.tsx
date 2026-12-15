@@ -112,3 +112,26 @@ it('keeps goals in the document draft and explicit save, isolated from the brows
   expect(saves()[0].tree).toEqual(draft.tree);
   expect(JSON.parse(draft.tree).goals[0].projects).toEqual([parseForest(draft.tree)[0].id]);
 });
+
+it('filters document exports independently of Save and redirects workspace backups to the browser', async () => {
+  const user = userEvent.setup();
+  const view = render(<Workspace />);
+  snapshot('- [ ] Paper <!--branchfold:{"goalIds":["g"],"queueDate":"2026-12-20"}-->\n\n<!--branchfold-goals:[{"id":"g","title":"Learn","level":1,"parents":[]} ]-->\n', 1);
+  await user.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(screen.queryByLabelText('Export scope')).toBeNull();
+  await user.click(screen.getByLabelText('Include goals'));
+  await user.click(screen.getByLabelText('Include queue'));
+  await user.click(screen.getByRole('button', { name: 'Export JSON' }));
+  const exported = postMessage.mock.calls.at(-1)?.[0];
+  expect(exported.type).toBe('export');
+  expect(exported.tree).not.toMatch(/Learn|queueDate/);
+  await user.click(screen.getByRole('button', { name: 'Close settings' }));
+  await user.click(screen.getByText('Save document'));
+  expect(saves()[0].tree).toContain('Learn');
+  expect(saves()[0].tree).toContain('queueDate');
+  view.unmount();
+  render(<Workspace />);
+  snapshot('<!--branchfold-workspaces:{"version":2}-->\n\n## Work\n- [ ] Paper\n', 2);
+  expect(screen.getByRole('alert').textContent).toMatch(/browser/);
+  expect(screen.queryByText('Save document')).toBeNull();
+});

@@ -1,16 +1,19 @@
 # How Branchfold stores a plan in Markdown
 
-Branchfold writes each task once, as a checklist item. The checkbox records completion, indentation records parentage, and line order sets sibling order. A trailing HTML comment holds optional task data. In VS Code, a separate comment defines the document’s long-term goals.
+Branchfold writes each task once, as a checklist item. The checkbox records completion, indentation records parentage, and line order sets sibling order. A trailing HTML comment holds optional task data. A separate comment defines long-term goals.
 
-**The browser’s shared goal map lives in local storage.** Exporting every workspace, even as JSON, leaves that map behind. Keep the original site data if you need its goals and connections.
+For a portable browser backup, select **All information** and keep both goals and queue enabled. [Import and export instructions](user-guide.md#import-and-export-task-trees) cover Markdown and JSON.
 
 ## What travels with the file
 
 | Action | Tasks, tool labels, queue and visibility marks | Goal map |
 | --- | --- | --- |
-| Browser Markdown export | Entire active workspace, including filtered branches | Shared map stays in the browser |
-| VS Code **Save document** or Markdown export | Entire document tree | Includes document goals, connections and layout |
-| **Import** in either editor | Appends or replaces tasks | Leaves the current map in place |
+| Browser **Current workspace** export | Active tree, optional queue | Optional ancestor goals and links within this tree |
+| Browser **All information** export | All trees and tool lists, optional queue | Optional shared map and layout |
+| Browser restore of **All information** | Replaces all workspaces and queue entries | Replaces the shared map |
+| VS Code **Save document** | Entire document tree | Includes document goals, connections and layout |
+| VS Code export | Document tree, optional queue | Optional document map |
+| Single-tree **Import** in either editor | Appends or replaces tasks | Leaves the current map in place |
 | VS Code **Branchfold: Open Markdown Task Document** | Loads the file’s tree | Rebuilds the map from the file |
 
 Opening a file leaves its contents untouched. **Save document** replaces it with the structured checklist and goal map. Headings, separate notes and other unstructured content are omitted. Use **Export** to write a separate copy if you need the original text.
@@ -60,11 +63,17 @@ For a custom layout, the standalone comment contains an object. Here the map has
 <!--branchfold-goals:{"goals":[{"id":"g1","title":"Improve research skills","level":1,"parents":[]}],"depth":4,"home":4}-->
 ```
 
+## Browser workspace backups
+
+An **All information** Markdown file starts with a `<!--branchfold-workspaces:...-->` comment. It records version 2, the active workspace, each workspace’s ID, name, tool list and task counts, plus the goal count and whether a custom layout exists. Each workspace has a level-two heading and its own checklist. One goal block serves the entire file. The reader checks headings and counts against the header, then rebuilds project links using the new task IDs. Keep the sections and header together when transferring a backup.
+
+Version 2 JSON stores an ordered `workspaces` array with a `nodes` tree and `catalog` per workspace. Shared `goals` and `layout` refer to projects by the serialized pair of workspace ID and root ID. This keeps projects distinct when two workspaces came from the same tree. Version 1 JSON remains the format for a single tree.
+
 ## Editing and backup checks
 
 - Keep the goal definitions and project annotations together. Duplicate goal blocks, unknown goal references in a map or invalid layer relationships can prevent the document from loading.
 - Malformed or repeated task comments can become literal title text. Branchfold preserves other keys in a valid task annotation, except the retired `deadline` field. Use `queueDate` for scheduling.
 - HTML comments are visible in the raw file and Git history. Anyone with the file can read archived tasks and goal titles.
-- Browser workspace names and order, the tool catalog, display preferences, folds, selection and undo history stay outside Markdown. The browser stores the shared map under `branchfold.goals.v1` and identifies each project by workspace ID and task ID. Importing a Markdown copy creates new identities.
+- Display preferences, folds, selection and undo history stay outside backups. The browser stores the shared map under `branchfold.goals.v1`.
 
 The [Markdown adapter](../web/markdown.ts) reads and writes task lines. The [goal document adapter](../web/goalDocument.ts) joins projects to the [goal graph](../web/goals.ts). The [queue](../web/queue.ts) and [outline filters](../web/outlineOperations.ts) derive their views from the same tasks.

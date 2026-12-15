@@ -19,7 +19,7 @@ import EditorIcon from './EditorIcon';
 import ShortcutGuide from './ShortcutGuide';
 import SettingsPanel from './SettingsPanel';
 import GoalMap from './GoalMap';
-import { importPlan, parsePlan } from './goalDocument';
+import { browserExport, exportNodes, previewRestore, readBackupFile } from './backup';
 import type { Graph } from './goals';
 import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
 import { localDay, placeInQueue, queueDate, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
@@ -45,7 +45,7 @@ type AppProps = {
     graph?: Graph;
     onGoals?: (graph: Graph) => void;
     onChange: (forest: Forest) => void;
-    onExport: (request: { forest: Forest; format: 'json' | 'md' } | { format: 'pdf'; bytes: ArrayBuffer; name: string }) => void;
+    onExport: (request: { forest: Forest; graph: Graph; format: 'json' | 'md' } | { format: 'pdf'; bytes: ArrayBuffer; name: string }) => void;
     onSave: () => void;
     status: string;
     toolbar: ReactNode;
@@ -60,6 +60,7 @@ type BrowserSpace = {
   reveal: string | null;
   setReveal: (id: string | null) => void;
   index: Workspaces;
+  restored: (index: Workspaces) => void;
   sessions: Map<string, Session>;
   tabScroll: RefObject<number>;
   update: (next: Workspaces, session: Session, expected?: Workspaces) => boolean;
@@ -73,6 +74,7 @@ export default function App(props: AppProps = {}) {
 }
 
 function BrowserEditor(queue: QueueProps) {
+  const [generation, setGeneration] = useState(0);
   const [reveal, setReveal] = useState<string | null>(null);
   const { t } = useUI();
   const [index, setIndex] = useState(() => {
@@ -100,7 +102,12 @@ function BrowserEditor(queue: QueueProps) {
       return true;
     } catch { return false; }
   }
-  return <Editor key={active} {...queue} space={{ index, sessions: sessions.current, tabScroll, reveal, setReveal, update }} />;
+  function restored(next: Workspaces) {
+    sessions.current.clear();
+    setReveal(null); setIndex(next); setGeneration(n => n + 1);
+    tabScroll.current = 0;
+  }
+  return <Editor key={generation + ':' + active} {...queue} space={{ index, restored, sessions: sessions.current, tabScroll, reveal, setReveal, update }} />;
 }
 
 function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: AppProps & QueueProps & { space?: BrowserSpace }) {
@@ -163,6 +170,11 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     spaceId && selectedId && lastMove && 'to' in lastMove && lastMove.to === spaceId ? { id: selectedId, edit: false } : null);
   const [movedId, setMovedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [restorePreview, setRestorePreview] = useState<ReturnType<typeof previewRestore>>();
+  const [exportAll, setExportAll] = useState(false);
+  const [includeGoals, setIncludeGoals] = useState(true);
+  const [includeQueue, setIncludeQueue] = useState(true);
+  const [exportError, setExportError] = useState('');
   const [hasImportedGoals, setHasImportedGoals] = useState(false);
   const [pendingImport, setPendingImport] = useState<Forest | null>(null);
   const [importError, setImportError] = useState('');
@@ -500,18 +512,26 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     finally { setRendering(false); }
   }
   function exportTree(format: 'json' | 'md') {
+    setExportError('');
+    const options = { goals: includeGoals, queue: includeQueue };
     try {
-      if (host) host.onExport({ forest, format });
-      else download(format === 'json' ? serializeForest(forest) : exportMarkdown(forest), format, workspaceName);
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Export failed.'); }
+      if (host) host.onExport({ forest: exportNodes(forest, options), format,
+        graph: includeGoals && host.graph ? host.graph : { goals: [] } });
+      else if (space) download(browserExport(space.index, forest, catalog, exportAll, options, format),
+        format, exportAll ? 'all-workspaces' : workspaceName);
+    } catch (error) { setExportError(error instanceof Error ? error.message : 'Export failed.'); }
   }
   async function readBackup(file: File, format: 'json' | 'md') {
-    const version = ++importVersion.current; setPendingImport(null); setImportError(''); setImportFormat(format);
+    const version = ++importVersion.current; setRestorePreview(undefined); setPendingImport(null); setImportError(''); setImportFormat(format);
     try {
-      if (file.size > 2 * 1024 * 1024) throw new Error('Backup exceeds the 2 MB import limit.');
-      const source = format === 'md' ? decodeMarkdown(await file.arrayBuffer()) : null;
-      const plan = source === null ? parsePlan(await file.text()) : importPlan(source);
-      if (version === importVersion.current) {
+      if (file.size > 16 * 1024 * 1024) throw new Error('Backup exceeds the 16 MB import limit.');
+      const source = format === 'md' ? decodeMarkdown(await file.arrayBuffer()) : await file.text();
+      if (version !== importVersion.current) return;
+      const plan = readBackupFile(source, format, file.size);
+      if ('workspaces' in plan) {
+        if (!space) throw new Error('Restore this workspace backup in the browser.');
+        setRestorePreview(previewRestore(plan, space.index));
+      } else {
         setHasImportedGoals(plan.goals.length > 0);
         setPendingImport(plan.forest);
       }
@@ -542,7 +562,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const origin = event.target as HTMLElement | null;
     if (document.activeElement?.closest('.space-switcher')) return;
     const target = editor.current?.contains(origin) || origin?.closest('.toolbar') ? origin : document.activeElement;
-    if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolEditor || pendingDelete || pendingImport !== null ||
+    if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolEditor || pendingDelete || restorePreview || pendingImport !== null ||
         !inEditor(target)) return;
     const id = target.closest<HTMLElement>('[data-row-id]')?.dataset.rowId ?? selectedId;
     if (operation !== 'paste' && !id) return;
@@ -903,6 +923,19 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
           </fieldset>
           <fieldset className="files"><legend>{t("Import and export")}</legend>
             <label>{t("Import mode")}<select aria-label={t("Import mode")} value={importMode} onChange={event => setImportMode(event.target.value as 'replace' | 'append')}><option value="replace">{t("Replace tree")}</option><option value="append">{t("Append roots")}</option></select></label>
+            {space && <label>{t('Export scope')}
+              <select aria-label={t('Export scope')} value={exportAll ? 'all' : 'current'} onChange={e => setExportAll(e.target.value === 'all')}>
+                <option value="current">{t('Current workspace')}</option>
+                <option value="all">{t('All information')}</option>
+              </select>
+            </label>}
+            <label className="setting-toggle">{t(space && !exportAll ? 'Include ancestor goals' : 'Include goals')}
+              <input type="checkbox" checked={includeGoals} onChange={e => setIncludeGoals(e.target.checked)} />
+            </label>
+            <label className="setting-toggle">{t('Include queue')}
+              <input type="checkbox" checked={includeQueue} onChange={e => setIncludeQueue(e.target.checked)} />
+            </label>
+            {exportError && <p role="alert" className="warning">{t(exportError)}</p>}
             {(['md', 'json'] as const).map(format => <div key={format}>
               <span>{format === 'md' ? 'Markdown' : 'JSON'}</span>
               <button aria-label={t(format === 'md' ? 'Import Markdown' : 'Import JSON')} onClick={() => (format === 'md' ? markdownInput : fileInput).current?.click()}>{t("Import")}</button>
@@ -971,11 +1004,22 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       <div className="editor-layout">
       <section className={`workspace ${directoryGuides ? 'directory-guides' : ''} ${leafDrawings ? 'leaf-drawings' : ''} ${ancestorTitles ? 'ancestor-titles' : ''} ${draggedId ? 'is-dragging' : ''}`} aria-label={t("Task tree")} ref={editor}>
         {importError && <p role="alert" className="warning">{t("Backup not imported:")} {t(importError)}</p>}
+        {restorePreview && space && <section className="import-preview" aria-label={t('Backup preview')}>
+          <h3>{t('Replace all workspaces?')}</h3>
+          <p>{t('This replaces all workspaces, tool lists, goals and queue entries. Export a backup first. This cannot be undone.')}</p>
+          <ul>{restorePreview.summary.map(s => <li key={s.name}>{s.name} · {t('{tasks} tasks in {roots} roots.', { tasks: s.tasks, roots: s.roots })}</li>)}</ul>
+          <p>{t('Goals: {goals} · Queue entries: {queued}', { goals: restorePreview.goals, queued: restorePreview.queued })}</p>
+          <button disabled={saveError} onClick={() => {
+            try { space.restored(restorePreview.restore()); }
+            catch { setImportError('Restore failed. Check for newer changes or insufficient storage.'); }
+          }}>{t('Replace all workspaces')}</button>
+          <button onClick={() => { setRestorePreview(undefined); setImportError(''); }}>{t('Cancel import')}</button>
+        </section>}
         {pendingImport !== null && <section className="import-preview" aria-label={t("Backup preview")}>
           <h3>{importMode === 'append' ? t("Append these tasks?") : forest.length ? t("Replace the current tree?") : t("Import this tree?")}</h3>
           <p>{t('{tasks} tasks in {roots} roots.', { tasks: flatten(pendingImport).length, roots: pendingImport.length })} {importMode === 'append' ? t("The imported roots will follow the existing roots.") : forest.length ? t("Current work will be replaced. Export it first if needed.") : t("The imported tasks will fill your empty outline.")}{' '}{t("Undo is available until you close this page.")}</p>
           {importFormat === 'md' && <p>{t("Only checklist tasks are imported. Headings, notes, and other unstructured content are omitted; the original file stays unchanged.")}</p>}
-          {hasImportedGoals && <p>{t('This imports tasks only. Open the original Markdown document in VS Code to use its goal map.')}</p>}
+          {hasImportedGoals && <p>{t('This imports tasks only. To restore the shared goal map, import an All information backup in the browser.')}</p>}
           <ul>{pendingImport.slice(0, 5).map(node => <li key={node.id}>{node.title || t("Untitled task")}</li>)}</ul>
           <button onClick={() => {
             const next = importMode === 'append' ? appendForest(forest, pendingImport) : pendingImport;

@@ -11,7 +11,7 @@ Branchfold is an experimental, local-first task tree editor. Break a rough objec
 - One editor for Markdown checklists and JSON backups, in the browser and VS Code.
 - Keyboard editing, drag and drop, subtree focus, completion, and undo/redo.
 - Multiple tool labels per task, directory-style guides, light/dark themes, and English/Chinese controls.
-- Independent [browser workspaces](docs/user-guide.md#browser-workspaces) with local storage and per-workspace exports.
+- Independent [browser workspaces](docs/user-guide.md#browser-workspaces) with [Markdown and JSON exports](docs/user-guide.md#import-and-export-task-trees) for one workspace or all of them.
 - [Export a PDF](docs/user-guide.md#export-a-pdf) of a workspace, project or subtree from Settings or by dragging a task.
 - [Archive finished projects and hide subtasks](docs/user-guide.md#archive-projects-and-hide-subtasks) with separate visibility controls.
 - A [goal map](docs/user-guide.md#long-term-goals) that connects long-term goals to deliverable projects. Select a card to trace its paths in both directions, or use **Auto-layout** to reduce crossings.
@@ -46,7 +46,7 @@ Run **Branchfold: Open Markdown Task Document** from the Command Palette. The ex
 
 ## Data and backups
 
-The web app stores workspaces and one shared goal map in your browser profile. It does not sync devices or update imported files. Localhost and the hosted site have separate storage. Export each important workspace to back up its tasks. **Workspace exports omit the shared goal map. Clearing site data erases it.**
+The web app stores workspaces and one shared goal map in your browser profile. It does not sync devices or update imported files. Localhost and the hosted site have separate storage. Before clearing site data, open **Settings → Import and export**, choose **All information**, leave goals and queue enabled, and export one Markdown or JSON backup. To share a single tree, choose **Current workspace** and select whether to include its ancestor goals and queue entries.
 
 In VS Code, each document has its own map. **Save document** writes the checklist and map together. The extension keeps drafts for recovery.
 

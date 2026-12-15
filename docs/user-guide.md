@@ -12,7 +12,7 @@ Drop on **+ New workspace** to create one using the first moved task’s title. 
 
 Click a workspace name to switch. For a keyboard move, select tasks in navigation mode, press **M**, use Tab or Shift+Tab to reach the destination, then press **Shift+Enter**.
 
-Import and export apply to the active workspace. Back up each tree separately. **Delete workspace** permanently removes the current workspace and its tasks after confirmation. You always keep at least one workspace.
+Use [Import and export](#import-and-export-task-trees) to share one workspace or back up all of them. **Delete workspace** permanently removes the current workspace and its tasks after confirmation. You always keep at least one workspace.
 
 In VS Code, open a separate Markdown file for each area and switch between editor tabs.
 
@@ -46,7 +46,7 @@ Goals can connect across any two different layers. Drag in either direction, eve
 
 Undo and redo apply to map edits while the map is open. A missing project link can be cleared, or you can restore the original root in the tree to reconnect it.
 
-The browser saves the shared map locally. Single-workspace exports contain only that tree. Clearing site data erases the map. In VS Code, **Save document** writes the map with the checklist. To reopen a document map, open its Markdown file through the extension. The **Import** controls copy tasks into the current tree and leave the current map in place.
+The browser saves the shared map locally. Choose **All information** with **Include goals** to back it up. In VS Code, **Save document** writes the map with the checklist. To reopen a document map, open its Markdown file through the extension. Importing a single tree copies its tasks and leaves the current map in place.
 
 ## Time queue
 
@@ -62,11 +62,26 @@ The outline keeps its original structure and order. Browser changes save locally
 
 ## Import and export task trees
 
-From an empty tree, choose **+ Add root task** or **Import from Markdown**. To import into an existing tree or load a JSON backup, open **Settings** and click **Import** beside Markdown or JSON. Select a file up to 2 MB. Markdown imports copy checklist tasks and their nesting into the editor, omitting headings, notes, and other unstructured content. The original file stays unchanged. Both formats use the same editor after import.
+Open **Settings → Import and export**. Choose an **Export scope**, set the two switches independently, then click **Export** beside Markdown or JSON. Both switches start on. Folded, hidden and archived tasks are included in both formats.
 
-Set **Import mode** to **Replace tree** or **Append roots** before choosing the file. Review the preview and confirm. Appending adds roots after the existing tree. Undo can restore a replaced tree or remove appended tasks.
+| Browser scope | File contents | Optional goals | Optional queue |
+| --- | --- | --- | --- |
+| **Current workspace** (default) | One complete tree | Goals linked to its projects and all their ancestors. Links to other workspaces stay private. | Dates and order for tasks in this workspace |
+| **All information** | One file with every workspace, its name, position and tool list, plus the active workspace | The shared map, including unlinked goals and custom layout | Dates and order across all workspaces |
 
-Click **Export** beside Markdown for a nested checklist or JSON for a version-1 backup. Both export the whole tree. Browser imports leave the original file unchanged.
+In VS Code, export applies to the open document. The switches affect the exported copy only. **Save document** keeps the complete document map and queue.
+
+### Import one tree
+
+From an empty tree, use **Import from Markdown**. For an existing tree or JSON file, set **Import mode** to **Replace tree** or **Append roots**, click **Import** beside the format and select a file up to 2 MB. Review the preview and confirm. Undo can reverse either change.
+
+Markdown imports copy checklist tasks and their nesting, omitting headings, notes and other unstructured content. The source file stays unchanged. To use the ancestor map in a single-workspace Markdown export, open it as a task document in VS Code. Single-tree imports in both editors leave the existing goal map in place.
+
+### Restore all workspaces
+
+In the browser, click **Import** beside Markdown or JSON and select an **All information** backup up to 16 MB. Check the workspace names, task counts, goals and queue entries in the preview. **Replace all workspaces** replaces every workspace and tool list, the goal map and the queue, regardless of import mode. A backup exported with goals or queue turned off restores that part as empty.
+
+**This restore cannot be undone.** Export a full backup of your current data first. Appearance preferences stay local.
 
 ## Export a PDF
 
@@ -170,9 +185,9 @@ Title fields retain native text undo. Composition-confirming keys are guarded fo
 
 ## Saving and recovery
 
-The browser saves each workspace in localStorage. Use the same browser profile and URL to return to your workspaces, and keep one editing tab open at a time. **Export** beside JSON backs up the active tree, including tasks outside the focused view. Clearing site data removes all local workspaces.
+The browser saves each workspace in localStorage. Use the same browser profile and URL to return to your workspaces, and keep one editing tab open at a time. Clearing site data removes all local workspaces and the shared map. Keep an [All information backup](#restore-all-workspaces) outside the browser.
 
-**Import** beside JSON previews a version 1 backup up to 2 MB before replacing the tree. Undo restores a replaced or deleted tree during the session. Outline history holds up to 100 changes, groups continuous title edits, and resets on reload.
+Version 1 JSON backups still open as single trees. Undo restores a replaced or deleted tree during the session. Outline history holds up to 100 changes, groups continuous title edits, and resets on reload.
 
 If saved data cannot be read, the app preserves it and pauses editing. If saving fails, edits remain in memory and the app prompts you to export them. Task content stays local.
 

@@ -1,5 +1,5 @@
 import { readGraph, type Goal, type Graph, type Layout, type Placement } from './goals';
-import { exportMarkdown, importMarkdown, treeSignature } from './markdown';
+import { encodeMetadata, exportMarkdown, importMarkdown, treeSignature } from './markdown';
 import { parseForest, serializeForest, type Forest } from './tree';
 
 export function serializePlan(forest: Forest, goals: Goal[], layout?: Layout) {
@@ -34,15 +34,19 @@ export function planSignature(forest: Forest, goals: Goal[], layout?: Layout) {
   return JSON.stringify([treeSignature(nodes), definitions]);
 }
 
-export function exportPlan(forest: Forest, goals: Goal[], layout?: Layout) {
-  if (!goals.length && !layout) return exportMarkdown(forest);
+export function exportPlan(forest: Forest, goals: Goal[], layout?: Layout, write = exportMarkdown) {
+  if (!goals.length && !layout) return write(forest);
   if (forest.some(node => node.metadata && ('goalIds' in node.metadata || 'goalPosition' in node.metadata))) throw new Error('Invalid goal map.');
   const { nodes, definitions } = annotate(forest, goals, layout);
-  const data = JSON.stringify(definitions).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
-  return exportMarkdown(nodes) + '\n<!--branchfold-goals:' + data + '-->\n';
+  return write(nodes) + '\n<!--branchfold-goals:' + encodeMetadata(definitions) + '-->\n';
+}
+
+export function isWorkspaceBackup(source: string) {
+  return source.trimStart().startsWith('<!--branchfold-workspaces:');
 }
 
 export function importPlan(source: string): Graph & { forest: Forest } {
+  if (isWorkspaceBackup(source)) throw new Error('Restore this workspace backup in the browser.');
   const annotations: string[] = [];
   const forest = importMarkdown(source, annotations);
   if (!annotations.length) return { forest, goals: [] };

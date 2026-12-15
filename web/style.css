@@ -221,13 +221,13 @@ summary:hover { color: var(--accent); }
   background: radial-gradient(circle 6px at 21px center, var(--surface) 95%, transparent 100%) var(--accent);
   box-shadow: none;
 }
-.files label { margin: 2px 0; }
+.files label:not(.setting-toggle) { margin: 2px 0; min-height: 34px; }
 .files select { padding: 4px 6px; }
 .finished-work label { min-height: 34px; }
 .finished-work select { width: 52%; }
 .files div { display: grid; grid-template-columns: 1fr repeat(2, 72px); align-items: center; gap: 6px; margin-top: 6px; }
 .files button { padding: 4px; color: var(--accent); }
-.files .pdf-export { grid-template-columns: auto minmax(0, 1fr) 72px; }
+.files .pdf-export { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; grid-template-columns: auto minmax(0, 1fr) 72px; }
 .pdf-export select { width: 100%; }
 .files small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
 .tools-section { border-top: 1px solid var(--border); }

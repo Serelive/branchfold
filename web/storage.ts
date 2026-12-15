@@ -22,7 +22,10 @@ export const nameKey = (name: string) => name.trim().normalize().toLowerCase();
 export function loadWorkspaces(storage: Pick<Storage, 'getItem'>): Workspaces {
   const raw = storage.getItem(WORKSPACES_KEY);
   if (raw === null) return { active: 'main', spaces: [{ id: 'main', name: 'Main' }] };
-  const index: Workspaces = JSON.parse(raw);
+  return validateWorkspaces(JSON.parse(raw));
+}
+
+export function validateWorkspaces(index: Workspaces): Workspaces {
   const ids = new Set<string>();
   const names = new Set<string>();
   if (!Array.isArray(index?.spaces)) throw new Error('Invalid workspace list.');
@@ -36,4 +39,25 @@ export function loadWorkspaces(storage: Pick<Storage, 'getItem'>): Workspaces {
   }
   if (!ids.has(index.active)) throw new Error('Unknown workspace.');
   return index;
+}
+
+// Roll back earlier writes on failure, without overwriting newer edits from another tab.
+export function applyWrites(writes: { key: string; original: string | null; value: string | null }[]) {
+  const written = [];
+  try {
+    for (const write of writes) {
+      if (write.original === write.value) continue;
+      if (localStorage.getItem(write.key) !== write.original) throw new Error('Workspace changed.');
+      if (write.value === null) localStorage.removeItem(write.key);
+      else localStorage.setItem(write.key, write.value);
+      written.push(write);
+    }
+  } catch (error) {
+    for (const { key, original, value } of written.reverse()) {
+      if (localStorage.getItem(key) !== value) continue;
+      if (original === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, original);
+    }
+    throw error;
+  }
 }

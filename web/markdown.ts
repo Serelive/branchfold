@@ -15,7 +15,7 @@ function readMetadata(comment: string): Record<string, unknown> | undefined {
     return value;
   } catch { return; }
 }
-const encodeMetadata = (value: Record<string, unknown>) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+export const encodeMetadata = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 function metadata(node: TaskNode) {
   return { ...Object.fromEntries(Object.entries(node.metadata ?? {}).filter(([key]) => key !== 'deadline')), ...toolFields(taskTools(node)) };
 }
@@ -75,16 +75,20 @@ export function treeSignature(forest: Forest): string {
   return JSON.stringify(forest.map(content));
 }
 
+export function escapeTitle(title: string) {
+  return title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/[\\`*{}\[\]()#+\-.!_|~]/g, '\\$&')
+    .replace(/[\r\n\t]/g, char => `&#${char.charCodeAt(0)};`)
+    .replace(/^ +| +$/g, spaces => '&#32;'.repeat(spaces.length));
+}
+
 export function exportMarkdown(forest: Forest): string {
   const lines: string[] = [];
   function write(nodes: Forest, depth: number) {
     for (const node of nodes) {
       if (/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(node.title))
         throw new Error('A task title contains invalid text for Markdown. Correct the title or export JSON to preserve it.');
-      const title = node.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/[\\`*{}\[\]()#+\-.!_|~]/g, '\\$&')
-        .replace(/[\r\n\t]/g, char => `&#${char.charCodeAt(0)};`)
-        .replace(/^ +| +$/g, spaces => '&#32;'.repeat(spaces.length));
+      const title = escapeTitle(node.title);
       if (node.tool !== undefined && !validToolName(node.tool)) throw new Error('Invalid tool name.');
       if (node.tools !== undefined && !validTools(node.tools)) throw new Error('Invalid tool name.');
       const fields = metadata(node);

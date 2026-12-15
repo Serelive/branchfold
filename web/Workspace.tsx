@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import App from './App';
 import { PreferencesProvider, useUI } from './preferences';
 import { documentHost, type DocumentSnapshot, type HostMessage } from './documentHost';
-import { importPlan, parsePlan, serializePlan, planSignature } from './goalDocument';
+import { isWorkspaceBackup, importPlan, parsePlan, serializePlan, planSignature } from './goalDocument';
 import type { Graph } from './goals';
 import type { Forest } from './tree';
 
@@ -14,7 +14,7 @@ function DocumentEditor() {
   const { t } = useUI();
   const session = useRef<{ base: DocumentSnapshot | null; forest: Forest; graph: Graph; baseline: string; dirty: boolean; pending: string | null; latest: DocumentSnapshot | null }>({ base: null, forest: [], graph: { goals: [] }, baseline: '', dirty: false, pending: null, latest: null });
   const restoring = useRef(false);
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState('');
   const [generation, setGeneration] = useState(0);
   const [, redraw] = useState(0);
   const [notice, setNotice] = useState('');
@@ -23,8 +23,12 @@ function DocumentEditor() {
   function adopt(document: DocumentSnapshot) {
     let plan;
     try { plan = importPlan(document.source); }
-    catch { setInvalid(true); return; }
-    setInvalid(false);
+    catch {
+      setInvalid(isWorkspaceBackup(document.source) ? 'Restore this workspace backup in the browser.' :
+        'Invalid goal map. Fix the goal annotations in the source to continue.');
+      return;
+    }
+    setInvalid('');
     const { forest, ...graph } = plan;
     session.current = { base: document, forest, graph, baseline: planSignature(forest, graph.goals, graph.layout), dirty: false, pending: null, latest: null };
     setGeneration(n => n + 1); setConfirmReload(false);
@@ -96,7 +100,7 @@ function DocumentEditor() {
     documentHost!.postMessage({ type: 'save', requestId: s.pending, source: s.base.source, version: s.base.version, tree: serializePlan(s.forest, s.graph.goals, s.graph.layout) });
   }
   const s = session.current;
-  if (invalid) return <main><p role="alert">{t('Invalid goal map. Fix the goal annotations in the source to continue.')}</p>
+  if (invalid) return <main><p role="alert">{t(invalid)}</p>
     <button onClick={() => documentHost!.postMessage({ type: 'source' })}>{t('Open source')}</button></main>;
   if (!s.base) return <main><p role="status">{t("Opening task document…")}</p></main>;
   const conflict = s.latest && (s.latest.source !== s.base.source || s.latest.version !== s.base.version);
@@ -114,7 +118,7 @@ function DocumentEditor() {
       name: s.base.name,
       onExport: request => documentHost!.postMessage(request.format === 'pdf'
         ? { type: 'pdf', bytes: request.bytes, name: request.name }
-        : { type: 'export', tree: serializePlan(request.forest, s.graph.goals, s.graph.layout), format: request.format }),
+        : { type: 'export', tree: serializePlan(request.forest, request.graph.goals, request.graph.layout), format: request.format }),
       status: s.pending ? t("Saving…") : s.dirty ? t("Unsaved changes · Ctrl/Cmd+S to save") : t("Changes stay in this editor until Save"), toolbar }} />
   </div>;
 }

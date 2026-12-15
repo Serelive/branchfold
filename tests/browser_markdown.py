@@ -486,3 +486,54 @@ click('.settings-trigger')
 click('.pdf-export button')
 capture_pdf('pages','Main')
 print('PASS: multi-page PDF from folded and expanded projects')
+
+# Two workspaces share a goal and a root ID. Each file must stand on its own.
+js('localStorage.clear()')
+load([task('Paper', {**task('Read'), 'metadata': {'queueDate':'2026-12-18'}})])
+js('''localStorage.setItem('branchfold.workspaces.v1', JSON.stringify({active:'main',spaces:[{id:'main',name:'Research'},{id:'two',name:'Home'}]}));
+localStorage.setItem('branchfold.tree.v1:two',JSON.stringify({version:1,nodes:[{...arguments[0],id:'Paper'}]}));
+localStorage.setItem('branchfold.goals.v1',JSON.stringify([
+ {id:'1',title:'Learn',level:1,parents:[],projects:['main','two'].map(id=>JSON.stringify([id,'Paper']))},
+ {id:'2',title:'Unlinked',level:1,parents:[],projects:[]}
+]));''', task('Private'))
+req('/refresh',{})
+wait('document.querySelector(".settings-trigger")')
+js('''const create=URL.createObjectURL;
+URL.createObjectURL=blob=>{window.exportedBlob=blob;return create(blob)};
+HTMLAnchorElement.prototype.click=function(){window.downloadName=this.download}''')
+def download_plan(label, filename):
+ button('Export '+label)
+ assert js('return window.downloadName') == 'branchfold-'+filename
+ return req('/execute/async',{'script':'const done=arguments[0];window.exportedBlob.text().then(done);','args':[]})
+single = download_plan('Markdown','Research.md')
+assert 'Learn' in single and 'queueDate' in single and 'Unlinked' not in single and 'Private' not in single
+click('.settings-trigger')
+for toggle in ['Include ancestor goals','Include queue']:
+ js('Array.from(document.querySelectorAll(".files label")).find(l=>l.textContent===arguments[0]).click()',toggle)
+filtered = download_plan('JSON','Research.json')
+assert 'Learn' not in filtered and 'queueDate' not in filtered and 'Read' in filtered
+click('.settings-trigger')
+js('''for (const box of document.querySelectorAll('.files input[type=checkbox]')) box.click();
+const s=document.querySelector('select[aria-label="Export scope"]');
+s.value="all";s.dispatchEvent(new Event("change",{bubbles:true}))''')
+files = [('md', 'Markdown import', download_plan('Markdown','all-workspaces.md')),
+         ('json', 'JSON backup', download_plan('JSON','all-workspaces.json'))]
+for ext, label, content in files:
+ assert all(value in content for value in ['Learn','Private','Unlinked','queueDate'])
+ path = ARTIFACTS / ('all-workspaces.' + ext)
+ path.write_text(content)
+ js('localStorage.clear()')
+ load([task('Before')])
+ for action in ['Cancel import', 'Replace all workspaces']:
+  text('input[aria-label="'+label+'"]', str(path))
+  wait('document.querySelector(".import-preview")')
+  assert 'Goals: 2 · Queue entries: 1' in js('return document.querySelector(".import-preview").textContent')
+  assert stored()[0]['title']=='Before'
+  button(action)
+ wait('document.querySelector("input[data-node-id]")?.value==="Paper"')
+ req('/refresh',{})
+ wait('document.querySelector("input[data-node-id]")?.value==="Paper"')
+ assert js('return JSON.parse(localStorage.getItem("branchfold.tree.v1:two")).nodes[0].title')=='Private'
+ assert len(js('return JSON.parse(localStorage.getItem("branchfold.goals.v1"))[0].projects'))==2
+ assert stored()[0]['children'][0]['metadata']['queueDate']=='2026-12-18'
+print('PASS: single and all-workspace exports, optional goals and queue, cancel and restore MD and JSON')

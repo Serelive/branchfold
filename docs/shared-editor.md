@@ -4,11 +4,13 @@ Branchfold uses the same task editor in the browser and VS Code. Markdown and ve
 
 ## Import and export
 
-Import copies checklist tasks, their first-paragraph labels, completion, order, and ancestry. Headings, separate notes, ordinary lists, and code examples are omitted. Inline links and formatting remain literal title text. Imports offer append or replace, preview, cancellation, and undo. Appended tasks receive fresh internal IDs. Directory guides, ancestor titles, and leaf drawings start enabled.
+Single-tree import copies checklist tasks, their first-paragraph labels, completion, order, and ancestry. Headings, separate notes, ordinary lists, and code examples are omitted. Inline links and formatting remain literal title text. Imports offer append or replace, preview, cancellation, and undo. Appended tasks receive fresh internal IDs. Directory guides, ancestor titles, and leaf drawings start enabled.
 
 Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Tools, queue dates, visibility marks and goal links share one trailing annotation. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
 
-The browser imports into the active workspace. Markdown and JSON exports download that workspace’s whole tree as a new file, with the workspace name in the filename. Importing establishes no live connection to the original source.
+The [backup adapter](../web/backup.ts) supports two browser scopes. Current workspace exports a single Markdown tree or version-1 JSON. It follows project links through every parent goal, keeps the resulting subgraph and converts project references to local root IDs. All information exports one version-2 backup with ordered workspaces and one shared map. Turning off the queue removes both date and order from the exported tasks at every depth. Turning off goals omits links, definitions and map positions. The same switches filter VS Code document exports independently of Save.
+
+Single-tree imports apply to the active tree and leave its map in place. Browser backups have a separate replacement preview. The reader checks workspace names, IDs, trees, catalogs and map references before offering restore. Confirmation checks for storage changes since preview, writes the workspace index last and clears cached sessions on success. A failed write rolls back prior writes that still match this operation. See [the file formats](markdown-storage.md#browser-workspace-backups).
 
 ### PDF snapshots
 
@@ -18,7 +20,7 @@ Both hosts generate searchable A4 pages locally. The browser downloads a PDF blo
 
 ## Browser workspaces
 
-The tabs follow the saved workspace order. Each reserves space for its larger, bold active label so switching keeps neighboring tabs in place. The active name opens the workspace menu. The other names stay available as switching and drop targets. The [workspace switcher](../web/WorkspaceSwitcher.tsx) manages a local list of names, stable IDs, and the last active ID. The [storage adapter](../web/storage.ts) reads the original browser tree and tool list as **Main** at their existing keys. New workspaces use ID-specific keys. Renaming changes only the list. Markdown and version-1 JSON remain single-tree formats.
+The tabs follow the saved workspace order. Each reserves space for its larger, bold active label so switching keeps neighboring tabs in place. The active name opens the workspace menu. The other names stay available as switching and drop targets. The [workspace switcher](../web/WorkspaceSwitcher.tsx) manages a local list of names, stable IDs, and the last active ID. The [storage adapter](../web/storage.ts) reads the original browser tree and tool list as **Main** at their existing keys. New workspaces use ID-specific keys. Renaming changes only the list.
 
 The browser mounts one editor at a time. Switching saves selection, focus, nested folds, display choices and undo history in memory. Returning restores them if the stored tree still matches and resets the root folds. Reload clears this session state. Pending cuts and import previews end on switching. Failed task saves keep the editor open for export. An unreadable tree pauses editing in that workspace while the others remain accessible. VS Code continues to use one document per editor.
 
@@ -51,7 +53,7 @@ Dragging a goal’s left handle reveals a delete target. Removing an empty layer
 
 The starting project layer reads the actual roots of each source forest, independent of selection, focus and folds. Subtasks never appear as project endpoints. Project titles and completion come from the source. Moving a project to another browser workspace remaps its placement and links in the same write group as the task transfer, including undo and redo. Deleted or indented roots disappear from the graph. Missing references can be cleared explicitly.
 
-The browser keeps the shared graph in `branchfold.goals.v1`. Project keys combine workspace and task IDs to distinguish copies of the same backup. The original goal array remains readable. Custom layouts store the number of layers, the starting project layer and project positions alongside that array. The graph has its own undo history for the lifetime of the open view. Single-tree imports and exports stay separate from the shared graph.
+The browser keeps the shared graph in `branchfold.goals.v1`. Project keys combine workspace and task IDs to distinguish copies of the same backup. The original goal array remains readable. Custom layouts store the number of layers, the starting project layer and project positions alongside that array. The graph has its own undo history for the lifetime of the open view.
 
 The VS Code [document adapter](../web/goalDocument.ts) stores definitions in a standalone Markdown comment and memberships in the existing task annotation. For example, a project can support a goal while keeping its tool label.
 

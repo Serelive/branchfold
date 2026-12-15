@@ -2,7 +2,7 @@ import { GOALS_KEY, loadGraph, projectKey } from './goals';
 import type { QueueChanges } from './queue';
 import { completedBranches } from './outlineOperations';
 import { selectedRoots } from './selection';
-import { loadForest, loadWorkspaces, workspaceKey, STORAGE_KEY, type Workspaces } from './storage';
+import { applyWrites, loadForest, loadWorkspaces, workspaceKey, STORAGE_KEY, type Workspaces } from './storage';
 import { deleteNode, findNode, serializeForest, visibleNodes, type Forest } from './tree';
 
 export type Snapshot = {
@@ -66,21 +66,7 @@ function saveEdits(index: Workspaces, sessions: Map<string, Session>, edits: Ses
       }
     }
   }
-  const written = [];
-  try {
-    for (const write of writes) {
-      if (write.original === write.value) continue;
-      localStorage.setItem(write.key, write.value);
-      written.push(write);
-    }
-  } catch (error) {
-    for (const { key, original, value } of written.reverse()) {
-      if (localStorage.getItem(key) !== value) continue;
-      if (original === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, original);
-    }
-    throw error;
-  }
+  applyWrites(writes);
   for (const { id, after } of edits) if (id !== index.active) sessions.set(id, after);
   return edits.find(edit => edit.id === index.active)!.after;
 }
