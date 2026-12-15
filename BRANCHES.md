@@ -115,6 +115,7 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
 
 - [x] b8: [export task outlines as PDF](docs/user-guide.md#export-a-pdf)
   - [x] Export the workspace, containing project or selected subtree in the browser and VS Code
+  - [x] Keep goal maps and queues in Markdown and JSON backups, outside the PDF export scope
   - [x] Drag a handle to export its whole branch with dates, tools and completion marks
   - [x] Verify 159 tests, web and extension builds, Firefox drag exports, VS Code file writes and bilingual PDF rendering
 - [x] b8: [export one workspace or all information](docs/user-guide.md#import-and-export-task-trees)
@@ -122,4 +123,3 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Restore ordered workspaces, tool lists and a shared goal map from one file after preview
   - [x] Verify 175 tests, TypeScript, both builds, Firefox downloads and restores, and VS Code integration
 - [ ] Review PDF exports of real projects and subtrees
-- [ ] Consider separate PDF exports of the queue and goal map
