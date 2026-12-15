@@ -8,7 +8,7 @@ Single-tree import copies checklist tasks, their first-paragraph labels, complet
 
 Markdown export writes standard checklist lines with two-space nesting. Titles are escaped to preserve literal punctuation, whitespace, and Unicode. Tools, queue dates, visibility marks and goal links share one trailing annotation. JSON backups retain the complete working tree, including tool labels. Neither format requires metadata on ordinary tasks.
 
-The [backup adapter](../web/backup.ts) supports two browser scopes. Current workspace exports a single Markdown tree or version-1 JSON. It follows project links through every parent goal, keeps the resulting subgraph and converts project references to local root IDs. All information exports one version-2 backup with ordered workspaces and one shared map. Turning off the queue removes both date and order from the exported tasks at every depth. Turning off goals omits links, definitions and map positions. The same switches filter VS Code document exports independently of Save.
+The [backup adapter](../web/backup.ts) supports two browser scopes. Current workspace exports a single Markdown tree or version-1 JSON. It follows project links through every parent goal, keeps the resulting subgraph and converts project references to local root IDs. All information exports one version-2 backup with ordered workspaces and one shared map. Turning off the queue removes dates, order and queue tags from the exported tasks at every depth. Turning off goals omits links, definitions and map positions. The same switches filter VS Code document exports independently of Save.
 
 Single-tree imports apply to the active tree and leave its map in place. Browser backups have a separate replacement preview. The reader checks workspace names, IDs, trees, catalogs and map references before offering restore. Confirmation checks for storage changes since preview, writes the workspace index last and clears cached sessions on success. A failed write rolls back prior writes that still match this operation. See [the file formats](markdown-storage.md#browser-workspace-backups).
 
@@ -70,11 +70,13 @@ Custom layouts add a one-based layer and zero-based row in `goalPosition` on pos
 The [queue panel](../web/TimeQueue.tsx) groups scheduled tasks under fixed, foldable dates. It shows six consecutive weeks starting at the chosen local date and includes scheduled days outside that window. The browser reads the active tree and saved workspaces. VS Code uses the current working tree. A scheduled branch can show its descendants for context. Only explicitly scheduled nodes have their own draggable entries.
 
 ```markdown
-- [ ] Prepare a workshop <!--branchfold:{"queueDate":"2026-12-12","queueOrder":1,"tool":"Notion"}-->
+- [ ] Prepare a workshop <!--branchfold:{"queueDate":"2026-12-12","queueOrder":1,"queueTag":"Workshop","tool":"Notion"}-->
   - [ ] Check the room <!--branchfold:{"queueDate":"2026-12-10","queueOrder":2}-->
 ```
 
-[Queue operations](../web/queue.ts) use a local calendar day in YYYY-MM-DD form and a numeric position within the day. The same fields live in task metadata in JSON. A drop normally changes only the moved entries, choosing positions between their neighbors. Missing positions default to zero. Ties use workspace order followed by outline order. Inserting into a tie or an exhausted numeric gap renumbers that day. Removing a date clears both queue fields.
+[Queue operations](../web/queue.ts) use a local calendar day in YYYY-MM-DD form and a numeric position within the day. The same fields live in task metadata in JSON. A drop normally changes only the moved entries, choosing positions between their neighbors. Missing positions default to zero. Ties use workspace order followed by outline order. Inserting into a tie or an exhausted numeric gap renumbers that day. Removing a date clears `queueDate` and `queueOrder` while keeping the branch tag.
+
+**Queue tag** on the drag strip and **Q** in navigation mode edit one `queueTag` on the selected task. The queue collects distinct tags from root to task as it walks each source tree. Expanded rows use the same rule as independently scheduled entries. Inherited tags stay in the view, so reparenting and undo update context without writing to descendants.
 
 Queue handles use the same [completion gestures](../web/NodeControl.tsx) as the outline. Space toggles completion on a focused handle. A long press previews the change wherever the task appears in the queue, including separately scheduled descendants. Release applies the change to the source tree and preserves the queue date and position. Dragging cancels the preview. Clicking the title still reveals the source.
 

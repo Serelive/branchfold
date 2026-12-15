@@ -45,6 +45,18 @@ exports.run = async function () {
           document.querySelector('.queue-date button:last-child').click();
           await waitFor(() => document.querySelector('.queue-link')?.textContent === 'Child');
           if (document.querySelector('.queue-space')) throw new Error('Document queue contains a browser workspace');
+          const tagRoot = document.querySelector('[role="treeitem"][aria-label="Original"]');
+          tagRoot.focus();
+          tagRoot.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+          await waitFor(() => document.querySelector('.tool-popover input'));
+          const tagInput = document.querySelector('.tool-popover input');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(tagInput, 'Thesis');
+          tagInput.dispatchEvent(new Event('input', { bubbles: true }));
+          await waitFor(() => document.querySelector('.tool-popover button[type="submit"]:enabled'));
+          document.querySelector('.tool-popover button[type="submit"]').click();
+          await waitFor(() => document.querySelector('.queue-link .queue-tag')?.textContent === '#Thesis');
+          document.querySelector('button[title="Undo"]').click();
+          await waitFor(() => !document.querySelector('.queue-link .queue-tag'));
           document.querySelector('.queue-handle').click();
           await waitFor(() => document.querySelector('.queue-done') && document.querySelector('[aria-label="Node control Child"][aria-pressed="true"]'));
           document.querySelector('button[title="Undo"]').click();
@@ -200,7 +212,7 @@ exports.run = async function () {
     ]);
     passed.push('document project archive and subtask hiding support undo');
     passed.push('goal map links only the document root and supports undo');
-    passed.push('document queue schedules and completes the selected task and supports undo');
+    passed.push('document queue inherits an ancestor tag, schedules and completes tasks, and supports undo');
     passed.push('real webview renders tasks and preserves Branchfold colors through light/dark/light switching');
     passed.push('tool badges survive theme switches and narrow layout; tool editor focuses and cancels');
     passed.push('real VS Code webview loads built assets and completes host handshake');

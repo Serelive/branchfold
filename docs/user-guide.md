@@ -58,7 +58,15 @@ Choose **Queue** to see days beside the task tree, or below it on narrow screens
 - **Explore** by clicking a date to fold its entries or a branch handle to show subtasks. Click a title to select the original task in its workspace.
 - **Remove** an entry with **×**. Its task and descendants stay in the outline. Escape cancels a drag. Undo and Redo cover scheduling and ordering.
 
-The outline keeps its original structure and order. Browser changes save locally. In VS Code, choose **Save document** to write the queue dates and positions to Markdown.
+The outline keeps its original structure and order. Browser changes save locally. In VS Code, choose **Save document** to write the queue dates, positions and tags to Markdown.
+
+### Give queued tasks context
+
+Drag a task’s handle in the outline onto **Queue tag**, or select the task in navigation mode and press **Q**. Enter a short name and press **Enter**. Reopen the same editor to rename the tag or choose **Remove tag**.
+
+For example, tag a project **Thesis** and its chapter **Methods**. A scheduled task named **Revise** now appears with **#Thesis #Methods** in the queue, even if neither ancestor has a date. Each task can add one tag. The queue shows distinct tags from the root through the task itself. The outline shows a tag only where you assigned it.
+
+Moving a task updates its inherited tags automatically. Removing a date keeps the tag. Turn off **Include queue** to omit tags, dates and ordering from a Markdown or JSON export.
 
 ## Import and export task trees
 
@@ -162,6 +170,7 @@ Opening a VS Code document follows the same first-project rule as entering a wor
 | Navigation | Ctrl + ← / → | Outdent / indent selected subtree |
 | Navigation | Space | Toggle completion |
 | Navigation | T | Open the tool picker for multiple assignments |
+| Navigation | Q | Add, edit or remove a queue tag |
 | Navigation | F | Focus the selected subtree |
 | Navigation | H | Archive or restore a finished project, hide or unhide a finished subtask |
 | Navigation | Shift+Delete | Delete only the selected cell and promote its children |

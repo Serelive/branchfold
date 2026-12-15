@@ -21,7 +21,7 @@ Opening a file leaves its contents untouched. **Save document** replaces it with
 ## A complete example
 
 ```markdown
-- [ ] Submit proposal <!--branchfold:{"goalIds":["g2"],"tools":["VSCode","Obsidian"]}-->
+- [ ] Submit proposal <!--branchfold:{"goalIds":["g2"],"queueTag":"Proposal","tools":["VSCode","Obsidian"]}-->
   - [x] Collect references <!--branchfold:{"hidden":true}-->
   - [ ] Draft abstract <!--branchfold:{"queueDate":"2026-12-18","queueOrder":2}-->
 - [x] Run pilot <!--branchfold:{"archived":true,"goalIds":["g2"],"tool":"VSCode"}-->
@@ -29,7 +29,7 @@ Opening a file leaves its contents untouched. **Save document** replaces it with
 <!--branchfold-goals:[{"id":"g1","title":"Improve research skills","level":1,"parents":[]},{"id":"g2","title":"Gain field experience","level":2,"parents":["g1"]}]-->
 ```
 
-Both projects support **Gain field experience**, which in turn supports **Improve research skills**. **Run pilot** retains its link while archived. Restoring it brings the project back into the map. **Draft abstract** appears in the queue on December 18, even though its parent has no date.
+Both projects support **Gain field experience**, which in turn supports **Improve research skills**. **Run pilot** retains its link while archived. Restoring it brings the project back into the map. **Draft abstract** appears in the queue on December 18 with the inherited **#Proposal** tag, even though its parent has no date.
 
 ## How to read a task line
 
@@ -38,6 +38,7 @@ An ordinary task needs only `- [ ] Title` or `- [x] Title`. Branchfold writes tw
 | Field | Meaning |
 | --- | --- |
 | `tool` or `tools` | One label as a string or several as an array of strings. Use one form per task. |
+| `queueTag` | A label shown in the queue on this task and its descendants. Only the task that defines it stores the label. |
 | `queueDate` | Local calendar date in `YYYY-MM-DD` form. Each dated task has its own queue entry. |
 | `queueOrder` | Numeric rank within the date, smallest first. Fractional values allow inserting between entries. |
 | `archived: true` | Manually archived, completed root project. Excluded from Goals even when the outline shows all projects. |
@@ -45,7 +46,7 @@ An ordinary task needs only `- [ ] Title` or `- [x] Title`. Branchfold writes tw
 | `goalIds` | Array of goal IDs supported by this root project. A project can support multiple goals. |
 | `goalPosition` | Optional root card position as `[layer, row]`. Layers start at 1 and rows start at 0. |
 
-**Queue.** Branchfold groups dated tasks at display time. Empty day headings and descendants shown for context take no extra lines in the file. A missing rank counts as zero. Ties follow workspace order, then outline order. Unscheduling removes both queue fields. Checking a queued item updates its original checkbox.
+**Queue.** Branchfold groups dated tasks at display time. Empty day headings and descendants shown for context take no extra lines in the file. A missing rank counts as zero. Ties follow workspace order, then outline order. Unscheduling removes the date and rank while keeping the tag. Checking a queued item updates its original checkbox.
 
 **Visibility.** Archiving or hiding keeps the branch in place, including any scheduled entries. Reopening the item in Branchfold clears its mark. The two **Finished work** filters are local preferences. Choosing **Hide all** leaves the saved marks unchanged.
 

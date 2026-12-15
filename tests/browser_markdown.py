@@ -537,3 +537,33 @@ for ext, label, content in files:
  assert len(js('return JSON.parse(localStorage.getItem("branchfold.goals.v1"))[0].projects'))==2
  assert stored()[0]['children'][0]['metadata']['queueDate']=='2026-12-18'
 print('PASS: single and all-workspace exports, optional goals and queue, cancel and restore MD and JSON')
+
+js('localStorage.clear()')
+load([task('Thesis', task('Chapter', task('Revise')))])
+click('.queue-trigger')
+drag_queue('[data-row-id="Revise"] .node-control', first+' time')
+drop_action('Thesis', 'tag')
+wait('document.querySelector(".tool-popover input") === document.activeElement')
+keys(*'Research', '\ue007')
+wait('document.querySelector(".queue-tag")?.textContent==="#Research"')
+assert stored()[0]['metadata']=={'queueTag':'Research'}
+assert 'queueTag' not in stored()[0]['children'][0]['children'][0]['metadata']
+keys('\ue015')  # Down from the tagged root in navigation mode
+wait('document.activeElement.dataset.rowId==="Chapter"')
+keys('q')
+wait('document.querySelector(".tool-popover input") === document.activeElement')
+keys(*'Methods', '\ue007')
+def queue_tags():
+ return js('return [...document.querySelectorAll(".queue-tag")].map(t=>t.textContent)')
+assert queue_tags()==['#Research','#Methods']
+req('/refresh',{})
+wait('document.querySelector(".queue-trigger")')
+click('.queue-trigger')
+assert queue_tags()==['#Research','#Methods']
+(ARTIFACTS/'inherited-tags.png').write_bytes(base64.b64decode(req('/screenshot')))
+drop_action('Thesis','tag')
+button('Remove tag')
+assert queue_tags()==['#Methods']
+button('Undo')
+assert queue_tags()==['#Research','#Methods']
+print('PASS: inherited queue tags via drag and Q, reload, removal and undo')

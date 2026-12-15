@@ -4,6 +4,7 @@ import ToolCatalogSettings from './ToolCatalogSettings';
 import { CATALOG_KEY, loadCatalog, mergeCatalog, discoverTools, rankedTools } from './toolCatalog';
 import { toolColor, taskTools, toolFields, toolKey } from './toolAnnotation';
 import DragActions from './DragActions';
+import { QueueTagEditor } from './AnnotationPopover';
 import ToolEditor from './ToolEditor';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import { addNode, updateNode, toggleCompletion, toggleVisibility, serializeForest, findNode, nodeLocation, nodePath, visibleNodes, deleteNode, moveNode, moveRelative, outlineMove, type OutlineMove, type Forest, type DropPosition } from './tree';
@@ -22,7 +23,7 @@ import GoalMap from './GoalMap';
 import { browserExport, exportNodes, previewRestore, readBackupFile } from './backup';
 import type { Graph } from './goals';
 import TimeQueue, { useQueue, queueTarget, type QueueView } from './TimeQueue';
-import { localDay, placeInQueue, queueDate, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
+import { localDay, placeInQueue, queueDate, queueTag, setQueueTag, type QueueChanges, type QueueEntry, type QueueTarget } from './queue';
 
 function download(content: BlobPart, format: 'json' | 'md' | 'pdf', name: string) {
   const type = format === 'pdf' ? 'application/pdf' : format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8';
@@ -152,7 +153,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
   const [selectionAnchor, setSelectionAnchor] = useState<string | null>(() => previous ? previous.selectionAnchor : selectedId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewRootId, setViewRootId] = useState<string | null>(previous?.viewRootId ?? null);
-  const [toolEditor, setToolEditor] = useState<{ id: string; anchor: HTMLElement; create: boolean } | null>(null);
+  const [annotation, setAnnotation] = useState<{ id: string; anchor: HTMLElement; kind: 'tools' | 'create' | 'tag' } | null>(null);
   const [action, setAction] = useState<string>();
   const suppressControlClick = useRef<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -562,7 +563,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const origin = event.target as HTMLElement | null;
     if (document.activeElement?.closest('.space-switcher')) return;
     const target = editor.current?.contains(origin) || origin?.closest('.toolbar') ? origin : document.activeElement;
-    if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || toolEditor || pendingDelete || restorePreview || pendingImport !== null ||
+    if (!target || !event.clipboardData || initial.error || composing.current || pointer.current || annotation || pendingDelete || restorePreview || pendingImport !== null ||
         !inEditor(target)) return;
     const id = target.closest<HTMLElement>('[data-row-id]')?.dataset.rowId ?? selectedId;
     if (operation !== 'paste' && !id) return;
@@ -631,7 +632,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       }
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z') {
-      if ((inEditor(target) || target.closest('.time-queue button')) && !toolEditor) {
+      if ((inEditor(target) || target.closest('.time-queue button')) && !annotation) {
         event.preventDefault(); restore(event.shiftKey ? 'redo' : 'undo');
       }
       return; // Text controls retain native undo.
@@ -706,7 +707,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       }
       case 'f': case 'F': event.preventDefault(); zoom(id); break;
       case 'h': case 'H': event.preventDefault(); if (!event.repeat) change(toggleVisibility(forest, id)); break;
-      case 't': case 'T': event.preventDefault(); setToolEditor({ id, anchor: target, create: false }); break;
+      case 'q': case 'Q': event.preventDefault(); setAnnotation({ id, anchor: target, kind: 'tag' }); break;
+      case 't': case 'T': event.preventDefault(); setAnnotation({ id, anchor: target, kind: 'tools' }); break;
       case 'b': case 'B': event.preventDefault(); sibling(id); break;
       case 'c': case 'C': event.preventDefault(); create(id, undefined, true); break;
       case ' ': event.preventDefault(); change(toggleCompletion(forest, id)); break;
@@ -718,12 +720,17 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
       case 'Escape': if (viewRootId) { event.preventDefault(); zoom(nodeLocation(forest, viewRootId)?.parentId ?? null); } break;
     }
   }
+  function closeAnnotation(restoreFocus = true) {
+    setAnnotation(null);
+    if (restoreFocus && annotation) focus(annotation.id);
+  }
+
   function assignTools(id: string, tools: string[]) {
     change(updateNode(forest, id, node => {
       const { tool, tools: previous, ...rest } = node;
       return { ...rest, ...toolFields(tools) };
     }));
-    setToolEditor(null);
+    setAnnotation(null);
     focus(id);
   }
 
@@ -732,7 +739,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     else if (action === 'pdf') void exportPdf(id);
     else if (action === 'archive' || action === 'hide') change(toggleVisibility(forest, id));
     else if (action === 'cell' || action === 'subtree') remove(id, false, action === 'cell');
-    else if (action === 'create') setToolEditor({ id, anchor, create: true });
+    else if (action === 'create' || action === 'tag') setAnnotation({ id, anchor, kind: action });
     else if (action.startsWith('tool:')) {
       const name = action.slice(5);
       const tools = taskTools(findNode(forest, id)!);
@@ -823,6 +830,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     const pathIndex = nodes.findIndex(node => selectedPath.has(node.id));
     return <ul className="nodes" role={level === 1 ? 'tree' : 'group'} aria-label={level === 1 ? t("Outline") : undefined} aria-multiselectable={level === 1 ? true : undefined}>{nodes.map((node, index) => {
       const label = node.title || t("untitled task");
+      const tag = queueTag(node);
+      const tools = taskTools(node);
       const project = level === 1 && (!scope || forest.some(root => root.id === node.id));
       const marked = node.done && node.metadata?.[project ? 'archived' : 'hidden'] === true;
       const closed = collapsed.has(node.id);
@@ -864,7 +873,10 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
               onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
               onChange={event => change(updateNode(forest, node.id, n => ({ ...n, title: event.target.value })), node.id)} />
             {marked && <span className="visibility-tag">{t(project ? 'Archived' : 'Hidden')}</span>}
-            {taskTools(node).length > 0 && <span className="tool-badges">{taskTools(node).map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}</span>}
+            {(tag || tools.length > 0) && <span className="tool-badges">
+              {tag && <span className={`tool-badge tool-color-${toolColor(tag)}`} title={t('Queue tag') + ' · ' + tag}>#{tag}</span>}
+              {tools.map(tool => <span key={tool} className={`tool-badge tool-color-${toolColor(tool)}`} title={tool}>{tool}</span>)}
+            </span>}
           </div>
         </div>
         </div>
@@ -874,6 +886,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
     })}</ul>;
   }
 
+  const annotatedNode = annotation && findNode(forest, annotation.id);
   const destination = space?.index.spaces.find(item => item.id === transfer?.destination);
   const dropName = space?.index.spaces.find(item => item.id === dropSpace)?.name ?? t('New workspace');
   const movePrompt = selectedIds.size > 1
@@ -893,7 +906,7 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         </>}
         <button className="goals-trigger" aria-label={goalsOpen ? t('Task tree') : t('Goals')} title={goalsOpen ? t('Task tree') : t('Long-term goals')}
           onClick={() => {
-            setGoalsOpen(!goalsOpen); setToolEditor(null); setEditingId(null);
+            setGoalsOpen(!goalsOpen); setAnnotation(null); setEditingId(null);
             if (goalsOpen) setFocusRequest({ id: selectedId ?? '', edit: false });
           }}>
           {goalsOpen ? '← ' + t('Task tree') : <><EditorIcon name="goals" /><span>{t('Goals')}</span></>}
@@ -957,11 +970,16 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         </>}
       </div>}
     </header>
-    {toolEditor && <ToolEditor key={toolEditor.id} anchor={toolEditor.anchor} createOnly={toolEditor.create}
-      initial={taskTools(findNode(forest, toolEditor.id) ?? {})} options={toolOptions}
+    {annotation && annotatedNode && (annotation.kind === 'tag' ? <QueueTagEditor key={annotation.id} anchor={annotation.anchor}
+      initial={queueTag(annotatedNode)} onClose={closeAnnotation}
+      onSave={tag => {
+        if (queueTag(annotatedNode) !== tag) change(updateNode(forest, annotation.id, n => setQueueTag(n, tag)));
+        closeAnnotation();
+      }} /> : <ToolEditor key={annotation.id} anchor={annotation.anchor} createOnly={annotation.kind === 'create'}
+      initial={taskTools(annotatedNode)} options={toolOptions}
       onCreate={name => setCatalog(current => mergeCatalog(current, [name]))}
-      onClose={(restoreFocus = true) => { setToolEditor(null); if (restoreFocus) focus(toolEditor.id); }}
-      onSave={tools => assignTools(toolEditor.id, tools)} />}
+      onClose={closeAnnotation}
+      onSave={tools => assignTools(annotation.id, tools)} />)}
     {host?.toolbar}
     {goalsOpen ? <GoalMap sources={queue.sources} unavailable={queue.unavailable}
       initial={host ? host.graph ?? { goals: [] } : undefined} onChange={host?.onGoals}
@@ -1057,7 +1075,8 @@ function Editor({ document: host, space, queueOpen, setQueueOpen, queueView }: A
         </div>
         {dragged && <DragActions node={dragged} project={forest.includes(dragged)} options={toolOptions} target={action}
           above={(pointer.current?.startY ?? 0) > innerHeight - 185}
-          status={action === 'pdf' ? t('PDF includes folded and hidden tasks.') :
+          status={action === 'tag' ? t('Shown on this task and its descendants in the queue.') :
+            action === 'pdf' ? t('PDF includes folded and hidden tasks.') :
             action === 'cell' && dragged.children.length ? t('Keep children in place') :
             action === 'subtree' ? t('Remove {count} tasks', { count: flatten([dragged]).length }) :
             queueDrop ? t('Schedule on {day}', { day: queueDrop.day }) : dropSpace ? movePrompt :

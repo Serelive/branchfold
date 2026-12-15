@@ -6,7 +6,7 @@ const groups = [
     ['Enter / F2', 'Edit title'], ['B', 'Add sibling'], ['C / Alt+C', 'First / last child'],
     ['↑ ↓', 'Select task'], ['← →', 'Fold / expand'], ['Space', 'Toggle completion'],
     ['Ctrl+↑ ↓', 'Move up / down'], ['Ctrl+← →', 'Outdent / indent'], ['Backspace', 'Delete subtree'],
-    ['T', 'Assign tools'], ['F', 'Focus subtree'], ['Shift+Delete', 'Delete cell'],
+    ['T', 'Assign tools'], ['Q', 'Queue tag'], ['F', 'Focus subtree'], ['Shift+Delete', 'Delete cell'],
     ['H', 'Archive, hide or restore finished work'],
   ]],
   ['Editing', [

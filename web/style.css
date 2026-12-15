@@ -272,6 +272,9 @@ summary:hover { color: var(--accent); }
 .tool-editor-actions button, .tool-create-input button { font-size: 12px; padding: 5px 8px; }
 .tool-create-input input { flex: 1; min-width: 0; width: 100%; font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--muted); border-radius: 5px; padding: 5px; }
 .tool-popover p { font-size: 12px; }
+.tool-popover label { font-size: 13px; font-weight: 600; }
+.tool-popover .tag-help { margin-top: 8px; color: var(--muted); line-height: 1.4; }
+.tool-editor-actions .remove-tag { margin-right: auto; color: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .tool-popover { animation: none; } }
 .tool-catalog-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tool-catalog-row > .tool-choice { flex: 1; min-width: 0; }
@@ -375,6 +378,6 @@ summary:hover { color: var(--accent); }
 .drag-commands .danger[data-over] { color: var(--surface); background: var(--danger); border-color: var(--danger); }
 .drag-status { margin-top: 6px; color: var(--muted); font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 480px) {
-  .drag-commands { font-size: 12px; }
+  .drag-commands { font-size: 12px; display: grid; grid-template-columns: repeat(3, 1fr); }
   .drag-actions [data-task-drop] { padding-inline: 5px; }
 }

@@ -97,8 +97,9 @@ main.with-queue { max-width: 1370px; }
 .queue-item :is(.queue-handle, .queue-child) { margin: 0; display: grid; place-items: center; border-radius: 50%; }
 .queue-item .queue-handle { touch-action: none; }
 .queue-item.current { border-radius: 8px; background: var(--selection); }
-.queue-item .queue-link { flex: 1; color: var(--text); font-size: 14px; text-align: left; padding: 5px; white-space: normal; overflow-wrap: anywhere; }
-.queue-space { margin-right: 6px; box-decoration-break: clone; }
+.queue-item .queue-link { flex: 1; min-width: 0; color: var(--text); font-size: 14px; text-align: left; padding: 5px; white-space: normal; overflow-wrap: anywhere; }
+.queue-space, .queue-tag { display: inline-block; max-width: 100%; margin-right: 5px; vertical-align: middle; }
+.queue-tag { background: var(--tool-bg); color: var(--tool-fg); font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 6px; }
 .queue-done { color: var(--muted); text-decoration: line-through; }
 .queue-item.current .queue-link { color: var(--accent); font-weight: 600; }
 

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import App from '../web/App';
 import { exportMarkdown, importMarkdown, treeSignature } from '../web/markdown';
-import { groupByDay, localDay, offsetDay, placeInQueue, queueDate, validDay } from '../web/queue';
+import { groupByDay, localDay, offsetDay, placeInQueue, queueDate, setQueueTag, validDay } from '../web/queue';
 import { loadForest, saveForest, WORKSPACES_KEY } from '../web/storage';
-import { parseForest, serializeForest, type Forest, type TaskNode } from '../web/tree';
+import { moveRelative, parseForest, serializeForest, type Forest, type TaskNode } from '../web/tree';
 
 const task = (title: string, children: Forest = []): TaskNode => ({ id: title, title, done: false, children });
 const day = '2028-02-29';
@@ -181,4 +182,62 @@ it('toggles branches, nested subtasks and separately scheduled descendants in th
   fireEvent.click(button('Subtask control Draft'));
   expect(button('Move Draft in queue').getAttribute('aria-pressed')).toBe('false');
   expect(loadForest(localStorage)[0].children[0]).toEqual(child);
+});
+
+it('derives tags from the current branch and preserves only explicit tags across moves and file round trips', () => {
+  const draft = scheduled('Draft', 1);
+  const other = scheduled('Other', 2);
+  const chapter = setQueueTag(task('Chapter', [draft]), 'Methods');
+  const forest = [setQueueTag(task('Thesis', [chapter, other]), '研究'), setQueueTag(task('Article'), 'Paper')];
+  expect(byDay(forest).map(e => e.tags)).toEqual([['研究', 'Methods'], ['研究']]);
+  const moved = moveRelative(forest, 'Chapter', 'Article', 'inside');
+  expect(byDay(moved).map(e => e.tags)).toEqual([['Paper', 'Methods'], ['研究']]);
+  expect(draft.metadata).toEqual({ queueDate: day, queueOrder: 1 });
+  const markdown = exportMarkdown(moved);
+  expect(markdown.match(/"queueTag"/g)).toHaveLength(3);
+  for (const copy of [importMarkdown(markdown), parseForest(serializeForest(moved))]) {
+    expect(byDay(copy).map(e => e.tags)).toEqual([['Paper', 'Methods'], ['研究']]);
+  }
+});
+
+it('shows context once per tag on nested and separately scheduled rows, isolated by workspace', () => {
+  const talk = { ...scheduled('Talk', 1), children: [setQueueTag(task('Part', [scheduled('Read', 2)]), 'Lab')] };
+  openQueue([setQueueTag(task('Research', [setQueueTag(talk, 'Lab')]), 'Study')],
+    [setQueueTag(task('Courses', [scheduled('Read', 3)]), 'Math')]);
+  fireEvent.click(button('Move Study · Lab · Talk in queue'));
+  fireEvent.click(button('Subtask control Study · Lab · Part'));
+  const tags = Array.from(document.querySelectorAll('.queue-link'), link =>
+    Array.from(link.querySelectorAll('.queue-tag'), tag => tag.textContent));
+  expect(order()).toEqual(['Talk', 'Part', 'Read', 'Read', 'Read']);
+  expect(tags).toEqual([['#Study', '#Lab'], ['#Study', '#Lab'], ['#Study', '#Lab'], ['#Study', '#Lab'], ['#Math']]);
+  fireEvent.click(button('Move Math · Read in queue'));
+  expect(loadForest(localStorage, 'other')[0].children[0].done).toBe(true);
+  expect(loadForest(localStorage)[0].children[0].children[0].children[0].done).toBe(false);
+});
+
+it('edits a queue tag on an unscheduled ancestor with cancel, removal, undo and redo', async () => {
+  const user = userEvent.setup();
+  const project = { ...task('Grant', [scheduled('Submit', 1)]), tool: 'Notion', metadata: { note: 'keep' } };
+  openQueue([project]);
+  const row = screen.getByRole('treeitem', { name: 'Grant' });
+  await user.click(row);
+  await user.keyboard('q');
+  const input = screen.getByRole('textbox', { name: 'Queue tag' });
+  expect(document.activeElement).toBe(input);
+  await user.keyboard(' #Funding {Enter}');
+  expect(document.activeElement).toBe(row);
+  expect(button('Show Funding · Submit in task tree')).toBeTruthy();
+  expect(loadForest(localStorage)[0]).toEqual(setQueueTag(project, 'Funding'));
+  await user.keyboard('qChanged{Escape}');
+  expect(button('Show Funding · Submit in task tree')).toBeTruthy();
+  await user.keyboard('qProposal{Enter}');
+  expect(button('Show Proposal · Submit in task tree')).toBeTruthy();
+  await user.keyboard('q');
+  await user.click(screen.getByRole('button', { name: 'Remove tag' }));
+  expect(loadForest(localStorage)).toEqual([project]);
+  expect(document.querySelector('.queue-tag')).toBeNull();
+  await user.keyboard('{Control>}z{/Control}');
+  expect(button('Show Proposal · Submit in task tree')).toBeTruthy();
+  await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+  expect(loadForest(localStorage)).toEqual([project]);
 });

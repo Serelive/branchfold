@@ -25,21 +25,46 @@ export function queueDate(node: TaskNode) {
   return validDay(day) ? day : undefined;
 }
 
+export function normalizeQueueTag(value: string) {
+  return value.trim().replace(/^(?:#\s*)+/, '');
+}
+
+export function queueTag(node: TaskNode) {
+  const value = node.metadata?.queueTag;
+  return typeof value === 'string' ? normalizeQueueTag(value) : '';
+}
+
+export function setQueueTag(node: TaskNode, value: string): TaskNode {
+  const { metadata, ...rest } = node;
+  const fields = { ...metadata };
+  const tag = normalizeQueueTag(value);
+  if (tag) fields.queueTag = tag;
+  else delete fields.queueTag;
+  return Object.keys(fields).length ? { ...rest, metadata: fields } : rest;
+}
+
+// Share the current path until a node adds a new tag. Siblings never mutate it.
+export function queueTags(node: TaskNode, inherited: readonly string[] = []) {
+  const tag = queueTag(node);
+  return tag && !inherited.includes(tag) ? [...inherited, tag] : inherited;
+}
+
 export type QueueSource = { id?: string; name?: string; forest: Forest };
-export type QueueEntry = { source: QueueSource; node: TaskNode };
+export type QueueEntry = { source: QueueSource; node: TaskNode; tags?: readonly string[] };
 
 export function groupByDay(sources: QueueSource[]) {
   const groups = new Map<string, QueueEntry[]>();
   for (const source of sources) {
-    const visit = (node: TaskNode) => {
+    const visit = (node: TaskNode, inherited?: readonly string[]) => {
+      const tags = queueTags(node, inherited);
       const day = queueDate(node);
       if (day) {
         if (!groups.has(day)) groups.set(day, []);
-        groups.get(day)!.push({ source, node });
+        groups.get(day)!.push({ source, node, tags });
       }
-      node.children.forEach(visit);
+      for (const child of node.children) visit(child, tags);
     };
-    source.forest.forEach(visit);
+    for (const root of source.forest) visit(root);
   }
   for (const entries of groups.values()) entries.sort((a, b) => order(a) - order(b));
   return groups;

@@ -1,6 +1,6 @@
 # Branchfold development tree
 
-Current focus: review single-workspace sharing and full backup recovery with real plans. Next, check PDF, archive, hide, delete and queue drag targets on a touch device.
+Current focus: review inherited queue tags with real projects. Next, check the queue and outline drag targets on a touch device.
 
 Issues and PRs hold individual discussions. This tree tracks milestones, not Git branches or automatic authorization. See [product direction](docs/product-decisions.md) and [completed branch-1 history](docs/archive/BRANCHES_b1_v3.md).
 
@@ -122,4 +122,10 @@ Issues and PRs hold individual discussions. This tree tracks milestones, not Git
   - [x] Filter ancestor goals and queue entries independently in Markdown and JSON
   - [x] Restore ordered workspaces, tool lists and a shared goal map from one file after preview
   - [x] Verify 175 tests, TypeScript, both builds, Firefox downloads and restores, and VS Code integration
-- [ ] Review PDF exports of real projects and subtrees
+  - [x] Merge b8 into main and verify CI and GitHub Pages for `4a5bf32`
+- [ ] Review PDF exports, single-workspace sharing and full backup recovery with real plans
+
+- [x] b9: [inherit queue tags from ancestor tasks](docs/user-guide.md#give-queued-tasks-context)
+  - [x] Add, change and remove a branch tag by dragging or pressing Q
+  - [x] Derive tags from the current path, preserving explicit tags in Markdown and JSON with queue data
+  - [x] Verify 178 tests, TypeScript, both builds, Firefox drag and keyboard interactions, and VS Code inheritance and undo

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { groupByDay, localDay, offsetDay, validDay, type QueueEntry, type QueueSource, type QueueTarget } from './queue';
+import { groupByDay, localDay, offsetDay, queueTags, validDay, type QueueEntry, type QueueSource, type QueueTarget } from './queue';
 import { loadForest, type Workspaces } from './storage';
 import { useUI } from './preferences';
 import { visibleNodes, type Forest, type TaskNode } from './tree';
+import { toolColor } from './toolAnnotation';
 import NodeControl from './NodeControl';
 import EditorIcon from './EditorIcon';
 import './queue.css';
@@ -113,10 +114,11 @@ export default function TimeQueue({ active, groups, unavailable, view, drop, dra
   }
 
   function entry(item: QueueEntry, day: string, position?: number, parent = '') {
-    const { node, source } = item;
+    const { node, source, tags = [] } = item;
     const key = JSON.stringify([source.id, node.id]);
     const path = parent + key;
     const label = node.title || t('Untitled task');
+    const contextLabel = [...tags, label].join(' · ');
     const open = expanded.has(path);
     const nested = position === undefined;
     const siblings = groups.get(day)!;
@@ -130,7 +132,7 @@ export default function TimeQueue({ active, groups, unavailable, view, drop, dra
     return <li key={key} data-queue-index={position} className={marker}>
       <div className={`queue-item ${source === active && selected.has(node.id) ? 'current' : ''} ${dragging?.node === node ? 'dragging' : ''}`}>
         <NodeControl className={nested ? 'queue-child' : 'queue-handle drag-handle'} title={label}
-          label={t(nested ? 'Subtask control {title}' : 'Move {title} in queue', { title: label })}
+          label={t(nested ? 'Subtask control {title}' : 'Move {title} in queue', { title: contextLabel })}
           hint={t('{click} · Hold or press Space to complete/reopen', { click }) +
             (nested ? '' : ' · ' + t('Drag to move · Ctrl + ↑ / ↓ to reorder'))}
           expanded={open} hasChildren={!!node.children.length} setExpanded={() => toggle(path)}
@@ -154,14 +156,15 @@ export default function TimeQueue({ active, groups, unavailable, view, drop, dra
               onArrange({ day, slot: position + (delta > 0 ? 2 : -1) }, item);
           }} />
         <button className="queue-link" onClick={reveal}
-          title={t('Show in task tree')} aria-label={t('Show {title} in task tree', { title: label })}>
+          title={t('Show in task tree')} aria-label={t('Show {title} in task tree', { title: contextLabel })}>
           {!nested && source.name && <span className="queue-space">{source.name}</span>}
+          {tags.map(tag => <span key={tag} className={`queue-tag tool-color-${toolColor(tag)}`}>#{tag}</span>)}
           <span className={done ? 'queue-done' : ''}>{label}</span>
         </button>
         {!nested && <button className="queue-remove" title={t('Remove from queue')}
-          aria-label={t('Remove {title} from queue', { title: label })} onClick={() => onArrange(undefined, item)}>×</button>}
+          aria-label={t('Remove {title} from queue', { title: contextLabel })} onClick={() => onArrange(undefined, item)}>×</button>}
       </div>
-      {open && <ul>{node.children.map(child => entry({ node: child, source }, day, undefined, path))}</ul>}
+      {open && <ul>{node.children.map(child => entry({ node: child, source, tags: queueTags(child, tags) }, day, undefined, path))}</ul>}
     </li>;
   }
 
